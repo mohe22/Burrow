@@ -14,6 +14,10 @@ inline int g_failures = 0;
         }                                                                        \
     } while (0)
 
+    
+#define SECTION(name)                                                            \
+    if (std::cout << "--- " << (name) << " ---\n") {} else
+
 // Call at the end of main(): returns the process exit code.
 inline int finish(const char* name) {
     if (g_failures == 0) {

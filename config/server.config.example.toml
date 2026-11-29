@@ -1,7 +1,6 @@
 #  Network the server listens on
 [server]
-ip = "0.0.0.0" # IP to listen on (0.0.0.0 = all interfaces, or the server's public IP)
-port = 9999   # UDP/TCP port clients connect to
+address = "0.0.0.0:9999" # IP to listen on (0.0.0.0 = all interfaces, or the server's public IP)
 
 #  Virtual (TUN) interface
 [interface]

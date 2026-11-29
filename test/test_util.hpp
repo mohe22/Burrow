@@ -1,8 +1,8 @@
+
 #pragma once
 
 #include <iostream>
 
-// Tiny test helper, no dependencies.
 inline int g_failures = 0;
 
 #define CHECK(cond)                                                              \
@@ -14,12 +14,18 @@ inline int g_failures = 0;
         }                                                                        \
     } while (0)
 
-// Call at the end of main(): returns the process exit code.
+#define SECTION(name)                                                            \
+    for (bool section_once =                                                     \
+             (std::cout << "--- " << (name) << " ---\n", true);                  \
+         section_once;                                                           \
+         section_once = false)
+
 inline int finish(const char* name) {
     if (g_failures == 0) {
         std::cout << name << ": all checks passed\n";
         return 0;
     }
+
     std::cerr << name << ": " << g_failures << " check(s) FAILED\n";
     return 1;
 }

@@ -64,8 +64,8 @@ void testBoxRoundTrip() {
     PK alicePk, bobPk, evePk;
     SK aliceSk, bobSk, eveSk;
     crypto_box_keypair(alicePk.data(), aliceSk.data());
-    crypto_box_keypair(bobPk.data(),   bobSk.data());
-    crypto_box_keypair(evePk.data(),   eveSk.data());
+    crypto_box_keypair(bobPk.data(), bobSk.data());
+    crypto_box_keypair(evePk.data(),eveSk.data());
 
     const Nonce nonce = randomNonce();
     const Bytes msg{'h', 'e', 'l', 'l', 'o'};
@@ -139,7 +139,7 @@ void testBoxSpanVersions() {
     // A failed open wipes the output buffer.
     Bytes bad = out;
     bad[3] ^= 0xFF;
-    Bytes wiped(msg.size(), 0x77);
+    Bytes wiped(msg.size(), 0x7);
     CHECK(!cryptoBoxOpenEasy(bad, nonce, alicePk, bobSk, wiped).has_value());
     CHECK(allZero(wiped));
 }

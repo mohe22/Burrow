@@ -1,7 +1,6 @@
 # Server connection
 [server]
-ip = "127.0.0.1"       # Server IP address
-port = 9999            # Server UDP port
+address = "127.0.0.1:9999"   
 
 # Virtual network interface
 [interface]
