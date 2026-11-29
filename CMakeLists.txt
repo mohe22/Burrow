@@ -47,7 +47,21 @@ target_compile_options(burrow_crypto PRIVATE
     -Wextra
 )
 
+# Networking
 
+add_library(burrow_net STATIC
+    src/net/address.cpp
+)
+
+target_link_libraries(burrow_net
+    PUBLIC
+        burrow_core
+)
+
+target_compile_options(burrow_net PRIVATE
+    -Wall
+    -Wextra
+)
 
 # add_executable(burrow src/main.cpp)
 

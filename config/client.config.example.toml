@@ -1,0 +1,46 @@
+# Server connection
+[server]
+ip = "127.0.0.1"       # Server IP address
+port = 9999            # Server UDP port
+
+# Virtual network interface
+[interface]
+name = "tun-client"    # Name of the TUN device
+mtu = 1500             # Maximum transmission unit
+
+# Cryptographic identity
+[keys]
+private_key = "..."         # Client private key
+public_key = "..."          # Client public key
+server_public_key = "..."   # Trusted server public key
+
+# Logging
+[log]
+file = "vpn-client.log" # Log file path
+console = true          # Also print logs to the terminal
+level = 1               # Log verbosity level
+
+# Session and connection timing
+[timing]
+
+# Maximum allowed clock difference between client and server.
+# Packets exceeding this time skew are rejected.
+max_skew_ms = 60000
+
+# Maximum time to wait for the first authenticated DATA packet
+# after sending HELLO. If exceeded, the handshake attempt fails.
+pending_handshake_timeout_ms = 100000
+
+# Time without receiving an authenticated packet before marking
+# the connection as IDLE.
+idle_after_ms = 10000
+
+# Interval between consecutive keepalive messages sent to the server.
+keepalive_interval_ms = 1000
+
+# Maximum time without receiving an authenticated packet from the server.
+# If exceeded, the connection is considered dead and the session is cleaned up.
+idle_timeout_ms = 30000
+
+# Delay before attempting to reconnect after a failed connection.
+reconnect_interval_ms = 3000
