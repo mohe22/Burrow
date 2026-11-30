@@ -9,8 +9,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
+pkg_check_modules(URING REQUIRED IMPORTED_TARGET liburing)
 
-# Core (header-only)
+# Core
 add_library(burrow_core INTERFACE)
 target_include_directories(burrow_core INTERFACE
     ${CMAKE_SOURCE_DIR}/include
@@ -22,16 +23,24 @@ add_library(burrow_crypto STATIC
     src/crypto/replay_window.cpp
 )
 target_link_libraries(burrow_crypto
-    PUBLIC  burrow_core
-    PRIVATE PkgConfig::SODIUM
+    PUBLIC
+        burrow_core
+    PRIVATE
+        PkgConfig::SODIUM
 )
 target_compile_options(burrow_crypto PRIVATE -Wall -Wextra)
 
 # Networking
 add_library(burrow_net STATIC
     src/net/address.cpp
+    src/net/io-uring.cpp
 )
-target_link_libraries(burrow_net PUBLIC burrow_core)
+target_link_libraries(burrow_net
+    PUBLIC
+        burrow_core
+    PRIVATE
+        PkgConfig::URING
+)
 target_compile_options(burrow_net PRIVATE -Wall -Wextra)
 
 add_subdirectory(lib/tomlplusplus)

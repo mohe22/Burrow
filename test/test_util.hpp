@@ -19,7 +19,13 @@ inline int g_failures = 0;
              (std::cout << "--- " << (name) << " ---\n", true);                  \
          section_once;                                                           \
          section_once = false)
-
+#define CHECK_MSG(cond, msg)                                                     \
+    do {                                                                         \
+        if (!(cond)) {                                                           \
+            std::cerr << __FILE__ << ":" << __LINE__ << "  " << msg << "\n";     \
+            ++g_failures;                                                        \
+        }                                                                        \
+    } while (0)
 inline int finish(const char* name) {
     if (g_failures == 0) {
         std::cout << name << ": all checks passed\n";

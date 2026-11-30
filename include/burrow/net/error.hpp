@@ -14,6 +14,8 @@ namespace Burrow::Net {
         InvalidPort, // worng port
         NullPointer, // null sockaddr passed in
         ConvertFailed // inet_ntop failed (errno is kept)
+      
+   
     };
 
     constexpr std::string_view toString(Error e) noexcept {

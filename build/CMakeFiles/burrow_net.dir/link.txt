@@ -1,0 +1,2 @@
+/usr/bin/ar qc libburrow_net.a CMakeFiles/burrow_net.dir/src/net/address.cpp.o "CMakeFiles/burrow_net.dir/src/net/io-uring.cpp.o"
+/usr/bin/ranlib libburrow_net.a

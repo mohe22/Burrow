@@ -1,0 +1,1 @@
+/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/crypto_test.dir/link.d CMakeFiles/crypto_test.dir/crypto_test.cpp.o -o crypto_test  ../../libburrow_crypto.a /usr/lib/x86_64-linux-gnu/libsodium.so

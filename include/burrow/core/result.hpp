@@ -4,7 +4,7 @@
 #include <system_error>
 
 namespace Burrow {
-
+    
     // Every function that can fail returns this. The error is a std::error_code
     // from any module (Crypto, Protocol, Net, Server ...), or from the OS.
     template <typename T>
