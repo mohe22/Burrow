@@ -1,6 +1,0 @@
-crypto_test 7 0.000487091
-replay_window_test 7 0.00024127
-config_test 7 0.00034199
-io_uring_test 3 0.0374594
-address_test 2 0.000777619
----

@@ -1,1 +1,0 @@
-/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/config_test.dir/link.d CMakeFiles/config_test.dir/config_test.cpp.o -o config_test  ../../libburrow_config.a ../../libburrow_net.a /usr/lib/x86_64-linux-gnu/liburing.so ../../libburrow_crypto.a /usr/lib/x86_64-linux-gnu/libsodium.so
