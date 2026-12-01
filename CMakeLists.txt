@@ -11,11 +11,39 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
 pkg_check_modules(URING REQUIRED IMPORTED_TARGET liburing)
 
+# spdlog: use the system package if present, else lib/spdlog, else download it.
+find_package(spdlog QUIET)
+if(NOT spdlog_FOUND)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/lib/spdlog/CMakeLists.txt)
+        add_subdirectory(lib/spdlog)
+    else()
+        include(FetchContent)
+        FetchContent_Declare(spdlog
+            GIT_REPOSITORY https://github.com/gabime/spdlog.git
+            GIT_TAG        v1.15.3
+            GIT_SHALLOW    TRUE
+        )
+        FetchContent_MakeAvailable(spdlog)
+    endif()
+endif()
+
 # Core
 add_library(burrow_core INTERFACE)
 target_include_directories(burrow_core INTERFACE
     ${CMAKE_SOURCE_DIR}/include
 )
+
+# Logging
+add_library(burrow_log STATIC
+    src/core/log.cpp
+)
+target_link_libraries(burrow_log
+    PUBLIC
+        burrow_core
+        spdlog::spdlog      # PUBLIC: log.hpp includes spdlog headers
+)
+
+target_compile_options(burrow_log PRIVATE -Wall -Wextra)
 
 # Crypto
 add_library(burrow_crypto STATIC
@@ -25,6 +53,7 @@ add_library(burrow_crypto STATIC
 target_link_libraries(burrow_crypto
     PUBLIC
         burrow_core
+        burrow_log
     PRIVATE
         PkgConfig::SODIUM
 )
@@ -34,10 +63,13 @@ target_compile_options(burrow_crypto PRIVATE -Wall -Wextra)
 add_library(burrow_net STATIC
     src/net/address.cpp
     src/net/io-uring.cpp
+    src/net/event-loop.cpp
+
 )
 target_link_libraries(burrow_net
     PUBLIC
         burrow_core
+        burrow_log
     PRIVATE
         PkgConfig::URING
 )
@@ -52,11 +84,20 @@ add_library(burrow_config STATIC
 target_link_libraries(burrow_config
     PUBLIC
         burrow_core
+        burrow_log
         burrow_net
         burrow_crypto
         tomlplusplus::tomlplusplus
 )
 target_compile_options(burrow_config PRIVATE -Wall -Wextra)
-
+# Executable
+add_executable(burrow
+    src/core/main.cpp
+)
+target_link_libraries(burrow
+    PRIVATE
+        burrow_config     # also brings in net, crypto, log and core
+)
+target_compile_options(burrow PRIVATE -Wall -Wextra)
 enable_testing()
 add_subdirectory(test)

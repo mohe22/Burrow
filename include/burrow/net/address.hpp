@@ -16,9 +16,10 @@ namespace Burrow::Net {
     class Address {
     public:
         Address() = default;
-        Address(const Address&) = delete;
-        Address& operator=(const Address&) = delete;
 
+        Address(const Address&) = default;
+        Address& operator=(const Address&) = default;
+        
         Address(Address&&) noexcept = default;
         Address& operator=(Address&&) noexcept = default;
         
@@ -43,9 +44,9 @@ namespace Burrow::Net {
         [[nodiscard]] sockaddr* data() noexcept;
         [[nodiscard]] const sockaddr* data() const noexcept;
 
-        [[nodiscard]] socklen_t* length() noexcept;
-        [[nodiscard]] const socklen_t* length() const noexcept;
-
+        [[nodiscard]] socklen_t* lengthPtr() noexcept;
+        [[nodiscard]] const socklen_t* lengthPtr() const noexcept;
+        [[nodiscard]] socklen_t length() const noexcept;
         // Reset
         void reset() noexcept;
 

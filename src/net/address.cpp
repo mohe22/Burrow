@@ -132,14 +132,17 @@ namespace Burrow::Net {
         return reinterpret_cast<const sockaddr*>(&addr_);
     }
 
-    socklen_t* Address::length() noexcept {
+    socklen_t* Address::lengthPtr() noexcept {
         return &length_;
     }
 
-    const socklen_t* Address::length() const noexcept {
+    const socklen_t* Address::lengthPtr() const noexcept {
         return &length_;
     }
 
+    socklen_t Address::length() const noexcept {
+        return length_;
+    }
     void Address::reset() noexcept {
         addr_ = {};
         addr_.sin_family = AF_INET;

@@ -13,8 +13,8 @@
 namespace Burrow::Net {
 
 /**
- * Thin wrapper over one io_uring instance.
- * NOT thread-safe: use one IoUring per thread.
+ * wrapper over one io_uring instance.
+ * NOT thread-safe (shoud be?): use one IoUring per thread.
  *
  * queue*() only fills a submission slot, nothing reaches the kernel yet.
  * wait() submits everything queued and then waits for completions.

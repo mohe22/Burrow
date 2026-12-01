@@ -3,7 +3,8 @@
 
 #include <iostream>
 
-inline int g_failures = 0;
+// Tiny test helper, no dependencies.
+extern int g_failures;
 
 #define CHECK(cond)                                                              \
     do {                                                                         \
@@ -19,6 +20,7 @@ inline int g_failures = 0;
              (std::cout << "--- " << (name) << " ---\n", true);                  \
          section_once;                                                           \
          section_once = false)
+
 #define CHECK_MSG(cond, msg)                                                     \
     do {                                                                         \
         if (!(cond)) {                                                           \
@@ -26,12 +28,6 @@ inline int g_failures = 0;
             ++g_failures;                                                        \
         }                                                                        \
     } while (0)
-inline int finish(const char* name) {
-    if (g_failures == 0) {
-        std::cout << name << ": all checks passed\n";
-        return 0;
-    }
 
-    std::cerr << name << ": " << g_failures << " check(s) FAILED\n";
-    return 1;
-}
+// Call at the end of main(): returns the process exit code.
+int finish(const char* name);

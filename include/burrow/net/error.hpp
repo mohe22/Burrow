@@ -9,13 +9,14 @@
 namespace Burrow::Net {
     enum class Error : int {
         // Address
-        UnsupportedFamily, // not AF_INET.
+        UnsupportedFamily=1, // not AF_INET.
         InvalidAddress, // bad IP string
         InvalidPort, // worng port
-        NullPointer, // null sockaddr passed in
-        ConvertFailed // inet_ntop failed (errno is kept)
-      
-   
+        NullPointer, // null 
+        ConvertFailed, // inet_ntop failed (errno is kept)
+        // context
+        Exhausted,
+        InvalidFreeListEntry
     };
 
     constexpr std::string_view toString(Error e) noexcept {
@@ -30,6 +31,11 @@ namespace Burrow::Net {
                 return "Address conversion failed";
            case Error::InvalidPort:
              return "Invalid port (valid range: 1-65535)";
+            case Error::Exhausted:
+                return "Context pool exhausted (no available contexts)";
+            case Error::InvalidFreeListEntry:
+                return "Invalid free list entry (context is already in use)";
+        
         }
 
         return "Unknown Net::Error value";

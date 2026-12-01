@@ -195,6 +195,7 @@ void testData() {
 }
 
 
+
 void testLength() {
     auto result = Address::make("127.0.0.1:8080");
     CHECK(result.has_value());
@@ -204,22 +205,21 @@ void testLength() {
 
     auto& address = result.value();
 
-    CHECK(address.length() != nullptr);
-    CHECK(*address.length() == sizeof(sockaddr_in));
+    CHECK(address.lengthPtr() != nullptr);
+    CHECK(*address.lengthPtr() == sizeof(sockaddr_in));
 
     const Address& constAddress = address;
 
-    CHECK(constAddress.length() != nullptr);
-    CHECK(*constAddress.length() == sizeof(sockaddr_in));
+    CHECK(constAddress.length() == sizeof(sockaddr_in));
 
     // Simulate a socket API modifying the length.
-    *address.length() = 0;
+    *address.lengthPtr() = 0;
 
-    CHECK(*address.length() == 0);
+    CHECK(address.length() == 0);
 
     address.reset();
 
-    CHECK(*address.length() == sizeof(sockaddr_in));
+    CHECK(address.length() == sizeof(sockaddr_in));
 }
 
 
@@ -238,7 +238,7 @@ void testReset() {
     CHECK(address.ip() == 0);
     CHECK(address.port() == 0);
     CHECK(address.toString() == "0.0.0.0:0");
-    CHECK(*address.length() == sizeof(sockaddr_in));
+    CHECK(*address.lengthPtr() == sizeof(sockaddr_in));
 }
 
 void testEquality() {
