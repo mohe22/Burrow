@@ -9,14 +9,28 @@
 namespace Burrow::Net {
     enum class Error : int {
         // Address
-        UnsupportedFamily=1, // not AF_INET.
-        InvalidAddress, // bad IP string
-        InvalidPort, // worng port
-        NullPointer, // null 
-        ConvertFailed, // inet_ntop failed (errno is kept)
-        // context
+        UnsupportedFamily = 1,
+        InvalidAddress,
+        InvalidPort,
+        NullPointer,
+        ConvertFailed,
+
+        // Context
         Exhausted,
-        InvalidFreeListEntry
+        InvalidFreeListEntry,
+
+        // Interface
+        InvalidInterfaceName,
+        InterfaceNotOpen,
+        InvalidMtu,
+        InvalidPrefix,
+        InterfaceNotFound,
+
+        // System operations
+        OpenFailed,
+        SocketFailed,
+        IoctlFailed,
+        PermissionDenied
     };
 
     constexpr std::string_view toString(Error e) noexcept {
@@ -25,17 +39,37 @@ namespace Burrow::Net {
                 return "Unsupported address family";
             case Error::InvalidAddress:
                 return "Invalid address";
+            case Error::InvalidPort:
+                return "Invalid port (valid range: 1-65535)";
             case Error::NullPointer:
                 return "Null pointer";
             case Error::ConvertFailed:
                 return "Address conversion failed";
-           case Error::InvalidPort:
-             return "Invalid port (valid range: 1-65535)";
             case Error::Exhausted:
                 return "Context pool exhausted (no available contexts)";
             case Error::InvalidFreeListEntry:
                 return "Invalid free list entry (context is already in use)";
-        
+            case Error::InvalidInterfaceName:
+                return "Invalid interface name";
+            case Error::InterfaceNotOpen:
+                return "Network interface is not open";
+            case Error::InvalidMtu:
+                return "Invalid MTU";
+            case Error::InvalidPrefix:
+                return "Invalid address prefix length";
+            case Error::InterfaceNotFound:
+                return "Network interface not found";
+            case Error::OpenFailed:
+                return "Failed to open TUN device";
+
+            case Error::SocketFailed:
+                return "Failed to open control socket";
+
+            case Error::IoctlFailed:
+                return "Network ioctl operation failed";
+
+            case Error::PermissionDenied:
+                return "Permission denied; CAP_NET_ADMIN is required";
         }
 
         return "Unknown Net::Error value";

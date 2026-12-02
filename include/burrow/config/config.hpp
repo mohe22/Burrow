@@ -44,24 +44,29 @@ namespace Burrow::Config {
     struct Logging {
         std::string path{};
         bool console{false};
-        int level{2};                      // 0 trace, 1 debug, 2 info, 3 warn, 4 error, 5 critical, 6 off
+        int level{2};   // 0 trace, 1 debug, 2 info, 3 warn, 4 error, 5 critical, 6 off
     };
 
-    // Used by both sides.
     struct Timers {
-        Ms maxSkew{60'000};                // allowed clock difference in a HELLO
-        Ms pendingHandshakeTimeout{15'000};
-        Ms idleAfter{10'000};              // no authenticated packet for this long: Idle, start keep-alives
-        Ms keepaliveInterval{1'000};
-        Ms idleTimeout{30'000};            // time spent Idle before the session is dropped
+        Ms maxSkew{60'000};      // allowed clock difference in a HELLO
+        Ms hardLimit{240'000};  // a session older than this is unusable
     };
 
     struct ServerTimers : Timers {
-        Ms helloCooldown{1'000};
+        Ms helloCooldown{1'000}; // minimum gap between HELLOs (per source and per peer)
+        Ms confirmTimeout{30'000};// Reply sent -> first authenticated packet, else Error
+        Ms idleAfter{60'000}; // Established -> Idle after this much silence
+        Ms closeAfter{600'000};// Idle -> Closed after this much silence (peers.toml may override)
     };
 
     struct ClientTimers : Timers {
-        Ms reconnectInterval{3'000};
+        Ms helloRetry{5'000};  // resend the HELLO if there is no Reply
+        Ms helloGiveUp{30'000};// stop retrying and report an error
+        Ms keepAliveInterval{25'000};// sent data, nothing back: ask the server for proof
+        Ms serverDeadAfter{60'000}; // sent data, nothing back: send a new HELLO
+        Ms rekeyAfter{180'000};// start a new handshake
+        Ms reconnectInterval{3'000};// wait after helloGiveUp before trying again
+        Ms persistentKeepAlive{0}; // 0 = off; otherwise a KeepAlive this often, even when idle
     };
 
     struct Limits {
@@ -81,7 +86,7 @@ namespace Burrow::Config {
         Server& operator=(Server&&) noexcept = default;
 
         // Call Crypto::init() first: key parsing and the key check use libsodium.
-        [[nodiscard]] static Result<Server> make(std::string_view path) noexcept;
+        Result<void> static load(std::string_view path) noexcept;
 
         const Net::Address& listen()  const noexcept { return listen_; }
         const ServerInterface& interface() const noexcept { return interface_; }
@@ -90,11 +95,12 @@ namespace Burrow::Config {
         const Limits& limits() const noexcept { return limits_; }
         const Logging& logs() const noexcept { return logs_; }
         const std::string& peersFile() const noexcept { return peersFile_; }
-
+        [[nodiscard]] static const Server& instance() noexcept;
     private:
         Server() = default;
+        [[nodiscard]] static Result<Server> make(std::string_view path) noexcept;
 
-        Net::Address    listen_;
+        Net::Address  listen_;
         ServerInterface interface_;
         Keys keys_;
         ServerTimers timers_;

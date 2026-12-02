@@ -1,52 +1,48 @@
-#  Network the server listens on
+# Network the server listens on
 [server]
-address = "0.0.0.0:9999" # IP to listen on (0.0.0.0 = all interfaces, or the server's public IP)
+address = "0.0.0.0:9999"
 
-#  Virtual (TUN) interface
+# Virtual (TUN) interface
 [interface]
-name = "tun-server" # name of the TUN device
-address = "10.0.0.1/24" # VPN address of this machine, applied to the TUN
+name = "tun-server"
+address = "10.0.0.1/24"
 mtu = 1500
-#  Keys
-[keys]
-private_key= "4a240a6997ac2805b9a0fcdfbef06ca724e5d3c6eeb9edd75f7c52f4e3901cce"
-public_key= "88521c9d9f8e8d6b84fe19793d6249a590c8fc6146694f0d11774f43e7562d28"
 
-#  Peers
+# Keys (generate your own, never reuse a key that was shared)
+[keys]
+private_key = "..."
+public_key = "..."
+
+# Peers: allowed clients (public key, allowed IP, expiry date)
 [peers]
-file = "/home/mohe/Documents/c++/vpn/config/server/peers.toml"  # allowed clients: public key, allowed IP, expiry date
+file = "/home/mohe/Documents/c++/vpn/config/server/peers.toml"
 
 # Logging
 [log]
-file = "vpn-server.log" # log file path
-console = true # also print logs to the terminal
-level=0
-[timing]                           
-# Maximum allowed clock difference between client and server (60 seconds).
-# Packets exceeding this time skew are rejected.
+file = "vpn-server.log"
+console = true
+level = 0
+
+[timing]
+# Allowed clock difference in a HELLO.
 max_skew_ms = 60000
 
-# Maximum time to wait for the client's first authenticated DATA packet
-# after receiving HELLO. If no authenticated DATA packet arrives within
-# this period, the pending session is removed.
-pending_handshake_timeout_ms = 100000
+# A session older than this is unusable.
+hard_limit_ms = 240000
 
-# Minimum interval between consecutive HELLO messages from the same client.
-# Prevents excessive handshake requests.
+# Minimum gap between HELLOs from the same source and from the same peer.
 hello_cooldown_ms = 1000
 
-# Time without receiving an authenticated packet before marking the session
-# as IDLE. Once idle, the server begins sending keep-alive messages.
-session_timeout_ms = 10000
+# After sending the Reply, wait this long for the client's first authenticated
+# packet. If it does not arrive, the pending session becomes Error.
+confirm_timeout_ms = 30000
 
-# Interval between consecutive keep-alive messages sent to the client.
-send_keepAlive_per = 1000
+# No authenticated packet for this long: Established -> Idle.
+idle_after_ms = 60000
 
-# Maximum time a session can remain IDLE without receiving an authenticated
-# packet (including keep-alive). If this timeout expires, the session is closed
-# and its resources are released.
-ideal_timeout_ms = 30000
-
+# No authenticated packet for this long: Idle -> Closed.
+# Must be greater than idle_after_ms. A peer in peers.toml may override it.
+close_after_ms = 600000
 
 [limits]
-max_clients = 1000 # Maximum number of concurrent clients
+max_clients = 1000

@@ -1,45 +1,54 @@
 # Server connection
 [server]
-address = "127.0.0.1:9999"   
+address = "127.0.0.1:9999"
 
 # Virtual network interface
 [interface]
-name = "tun-client"    # Name of the TUN device
-mtu = 1500             # Maximum transmission unit
+name = "tun-client"
+mtu = 1500
 
 # Cryptographic identity
 [keys]
-private_key = "..."         # Client private key
-public_key = "..."          # Client public key
-server_public_key = "..."   # Trusted server public key
+private_key = "..."
+public_key = "..."
+server_public_key = "..."
 
 # Logging
 [log]
-file = "vpn-client.log" # Log file path
-console = true          # Also print logs to the terminal
-level = 1               # Log verbosity level
+file = "vpn-client.log"
+console = true
+level = 1
 
-# Session and connection timing
 [timing]
-
-# Maximum allowed clock difference between client and server.
-# Packets exceeding this time skew are rejected.
+# Allowed clock difference in a HELLO.
 max_skew_ms = 60000
 
-# Maximum time to wait for the first authenticated DATA packet
-# after sending HELLO. If exceeded, the handshake attempt fails.
-pending_handshake_timeout_ms = 100000
+# A session older than this is unusable.
+# Must be greater than rekey_after_ms so the new handshake has time to finish.
+hard_limit_ms = 240000
 
-# Time without receiving an authenticated packet before marking
-# the connection as IDLE.
-idle_after_ms = 10000
+# Resend the HELLO if no Reply arrives (UDP can lose it).
+hello_retry_ms = 5000
 
-# Interval between consecutive keepalive messages sent to the server.
-keepalive_interval_ms = 1000
+# Stop retrying the HELLO after this long and report an error.
+hello_give_up_ms = 30000
 
-# Maximum time without receiving an authenticated packet from the server.
-# If exceeded, the connection is considered dead and the session is cleaned up.
-idle_timeout_ms = 30000
+# After sending data, if nothing authenticated comes back for this long,
+# send a KeepAlive to ask the server for proof it is alive.
+# Keep this at less than half of the server's idle_after_ms.
+keepalive_interval_ms = 25000
 
-# Delay before attempting to reconnect after a failed connection.
+# After sending data, if nothing authenticated comes back for this long,
+# the server is considered dead and a new HELLO is sent.
+# Must be greater than keepalive_interval_ms.
+server_dead_after_ms = 60000
+
+# Start a new handshake once the session is this old.
+rekey_after_ms = 180000
+
+# Wait this long after hello_give_up_ms before trying again.
 reconnect_interval_ms = 3000
+
+# 0 = off. Otherwise send a KeepAlive this often even with no traffic.
+# Only needed if the server must be able to reach an idle client.
+persistent_keepalive_ms = 0

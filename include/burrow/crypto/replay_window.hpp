@@ -22,7 +22,7 @@ namespace Burrow::Crypto {
             // true  = counter is new and now recorded
             // false = duplicate, or older than the 64-packet window
             bool check(uint64_t newId) noexcept;
-
+            
         private:
             uint64_t highest{0};      // Highest sequence number received.
             uint64_t bitmap{0};       // Tracks the last 64 sequence numbers.

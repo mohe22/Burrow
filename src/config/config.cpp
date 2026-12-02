@@ -47,13 +47,25 @@ namespace Burrow::Config {
             return *v;
         }
 
-        Result<Ms> readMs(const toml::table& t, std::string_view path, Ms fallback) {
+        Result<Ms> readMs(const toml::table& t, std::string_view path, Ms fallback, bool allowZero = false) {
             auto v = readOr<int64_t>(t, path, fallback.count());
             if (!v)
                 return fail(v.error());
-            if (*v <= 0)
+            if (*v < 0 || (*v == 0 && !allowZero))
                 return bad(Error::OutOfRange, path);
             return Ms{*v};
+        }
+
+        struct TimerItem { const char* key; Ms* target; };
+
+        Result<void> readTimers(const toml::table& t, std::initializer_list<TimerItem> items) {
+            for (const TimerItem& i : items) {
+                auto v = readMs(t, i.key, *i.target);
+                if (!v)
+                    return fail(v.error());
+                *i.target = *v;
+            }
+            return {};
         }
 
         // Hex string in the file -> raw bytes in `out`. The hex text is wiped after use.
@@ -104,19 +116,9 @@ namespace Burrow::Config {
         }
 
         Result<void> parseTimers(const toml::table& t, Timers& out) {
-            struct Item { const char* key; Ms* target; };
-            for (const Item& i : std::initializer_list<Item>{
-                    {"timing.max_skew_ms",  &out.maxSkew},
-                    {"timing.pending_handshake_timeout_ms", &out.pendingHandshakeTimeout},
-                    {"timing.idle_after_ms", &out.idleAfter},
-                    {"timing.keepalive_interval_ms",&out.keepaliveInterval},
-                    {"timing.idle_timeout_ms", &out.idleTimeout}}) {
-                auto v = readMs(t, i.key, *i.target);
-                if (!v)
-                    return fail(v.error());
-                *i.target = *v;
-            }
-            return {};
+            return readTimers(t, {
+                {"timing.max_skew_ms",   &out.maxSkew},
+                {"timing.hard_limit_ms", &out.hardLimit}});
         }
 
         // name + mtu
@@ -177,10 +179,17 @@ namespace Burrow::Config {
         Result<void> parseServerTimers(const toml::table& t, ServerTimers& out) {
             if (auto r = parseTimers(t, out); !r)
                 return r;
-            auto v = readMs(t, "timing.hello_cooldown_ms", out.helloCooldown);
-            if (!v)
-                return fail(v.error());
-            out.helloCooldown = *v;
+            if (auto r = readTimers(t, {
+                    {"timing.hello_cooldown_ms", &out.helloCooldown},
+                    {"timing.confirm_timeout_ms", &out.confirmTimeout},
+                    {"timing.idle_after_ms",      &out.idleAfter},
+                    {"timing.close_after_ms",     &out.closeAfter}}); !r)
+                return r;
+
+            if (out.closeAfter <= out.idleAfter)
+                return bad(Error::OutOfRange, "timing.close_after_ms (must be greater than idle_after_ms)");
+            if (out.confirmTimeout >= out.hardLimit)
+                return bad(Error::OutOfRange, "timing.confirm_timeout_ms (must be less than hard_limit_ms)");
             return {};
         }
 
@@ -208,10 +217,26 @@ namespace Burrow::Config {
         Result<void> parseClientTimers(const toml::table& t, ClientTimers& out) {
             if (auto r = parseTimers(t, out); !r)
                 return r;
-            auto v = readMs(t, "timing.reconnect_interval_ms", out.reconnectInterval);
-            if (!v)
-                return fail(v.error());
-            out.reconnectInterval = *v;
+            if (auto r = readTimers(t, {
+                    {"timing.hello_retry_ms",        &out.helloRetry},
+                    {"timing.hello_give_up_ms",      &out.helloGiveUp},
+                    {"timing.keepalive_interval_ms", &out.keepAliveInterval},
+                    {"timing.server_dead_after_ms",  &out.serverDeadAfter},
+                    {"timing.rekey_after_ms",        &out.rekeyAfter},
+                    {"timing.reconnect_interval_ms", &out.reconnectInterval}}); !r)
+                return r;
+
+            auto persistent = readMs(t, "timing.persistent_keepalive_ms", out.persistentKeepAlive, true);
+            if (!persistent)
+                return fail(persistent.error());
+            out.persistentKeepAlive = *persistent;
+
+            if (out.helloRetry >= out.helloGiveUp)
+                return bad(Error::OutOfRange, "timing.hello_retry_ms (must be less than hello_give_up_ms)");
+            if (out.keepAliveInterval >= out.serverDeadAfter)
+                return bad(Error::OutOfRange, "timing.keepalive_interval_ms (must be less than server_dead_after_ms)");
+            if (out.rekeyAfter >= out.hardLimit)
+                return bad(Error::OutOfRange, "timing.rekey_after_ms (must be less than hard_limit_ms)");
             return {};
         }
 
@@ -234,7 +259,7 @@ namespace Burrow::Config {
             return fail(Error::TomlParse);
         }
     }
-
+    std::optional<Server> gServer;   
     Result<Server> Server::make(std::string_view path) noexcept {
         gDetail.clear();
 
@@ -263,10 +288,19 @@ namespace Burrow::Config {
         if (!peers)
             return fail(peers.error());
         s.peersFile_ = std::move(*peers);
-
         return s;
     }
-
+    Result<void> Server::load(std::string_view path) noexcept {
+        auto made = make(path);
+        if (!made)
+            return fail(made.error());
+        gServer.emplace(std::move(*made));
+        return {};
+    }
+    const Server& Server::instance() noexcept {
+        assert(gServer && "Config::Server::load() must succeed before instance()");
+        return *gServer;
+    }
     Result<Client> Client::make(std::string_view path) noexcept {
         gDetail.clear();
 

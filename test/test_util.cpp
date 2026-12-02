@@ -2,7 +2,6 @@
 #include "test_util.hpp"
 
 int g_failures = 0;
-
 // Call at the end of main(): returns the process exit code.
 int finish(const char* name) {
     if (g_failures == 0) {
