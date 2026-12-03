@@ -1,4 +1,5 @@
 #include <burrow/crypto/crypto.hpp>
+#include <burrow/crypto/error.hpp>
 
 namespace Burrow::Crypto {
 

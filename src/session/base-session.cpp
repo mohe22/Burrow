@@ -8,11 +8,9 @@ namespace Burrow::Session {
         expireAt_ = expireAt;
         peerAddress_ = peerAddress;
     }
-
-    BaseSession::~BaseSession() {
+    BaseSession::~BaseSession() noexcept{
         wipeKeys();
     }
-
     void BaseSession::reset(MonoTime now) noexcept {
         state_ = State::Pending;
         error_ = {};

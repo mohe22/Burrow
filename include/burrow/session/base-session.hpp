@@ -10,7 +10,7 @@
 
 namespace Burrow::Session {
 
-    using Id = std::uint64_t;
+    using Id = std::uint32_t;
 
     enum class State : std::uint8_t {
         Pending,
@@ -25,7 +25,7 @@ namespace Burrow::Session {
         enum class Action : std::uint8_t { None, ResendHello, SendKeepAlive, NewHandshake };
 
         explicit BaseSession(MonoTime now,uint32_t tunnelIp,std::optional<WallTime> expireAt,const Net::Address& peerAddress) noexcept;
-        virtual ~BaseSession();
+        virtual ~BaseSession() noexcept;
 
         BaseSession(const BaseSession&) = delete;
         BaseSession& operator=(const BaseSession&) = delete;

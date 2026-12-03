@@ -1,6 +1,7 @@
 #include "../test_util.hpp"
 
 #include <burrow/crypto/crypto.hpp>
+#include <burrow/crypto/error.hpp>
 
 #include <algorithm>
 #include <array>
@@ -31,7 +32,7 @@ void testDecodeHex() {
     CHECK(upper.has_value() && *upper == expected);
 
     auto wrongLength = decodeHex("00ff", 3);
-    CHECK(!wrongLength && wrongLength.error() == Error::InvalidHexLength);
+    CHECK(!wrongLength && wrongLength.error() == Crypto::Error::InvalidHexLength);
 
     auto notHex = decodeHex("zz", 1);
     CHECK(!notHex && notHex.error() == Error::HexDecodeFailed);

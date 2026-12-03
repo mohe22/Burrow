@@ -42,19 +42,6 @@ target_link_libraries(burrow_log
         burrow_core
         spdlog::spdlog      # PUBLIC: log.hpp includes spdlog headers
 )
-# Session
-add_library(burrow_session STATIC
-    src/session/base-session.cpp
-)
-target_link_libraries(burrow_session
-    PUBLIC
-        burrow_core
-        burrow_log
-        burrow_crypto
-        burrow_net
-)
-target_compile_options(burrow_session PRIVATE -Wall -Wextra)
-
 target_compile_options(burrow_log PRIVATE -Wall -Wextra)
 
 # Crypto
@@ -71,14 +58,25 @@ target_link_libraries(burrow_crypto
 )
 target_compile_options(burrow_crypto PRIVATE -Wall -Wextra)
 
+# Protocol
+add_library(burrow_protocol STATIC
+    src/protocol/hello.cpp
+    src/protocol/reply.cpp
+    src/protocol/data.cpp
+)
+target_link_libraries(burrow_protocol
+    PUBLIC
+        burrow_core
+        burrow_crypto
+)
+target_compile_options(burrow_protocol PRIVATE -Wall -Wextra)
+
 # Networking
 add_library(burrow_net STATIC
     src/net/address.cpp
     src/net/io-uring.cpp
     src/net/event-loop.cpp
     src/net/interface.cpp
-    
-
 )
 target_link_libraries(burrow_net
     PUBLIC
@@ -88,6 +86,19 @@ target_link_libraries(burrow_net
         PkgConfig::URING
 )
 target_compile_options(burrow_net PRIVATE -Wall -Wextra)
+
+# Session
+add_library(burrow_session STATIC
+    src/session/base-session.cpp
+)
+target_link_libraries(burrow_session
+    PUBLIC
+        burrow_core
+        burrow_log
+        burrow_crypto
+        burrow_net
+)
+target_compile_options(burrow_session PRIVATE -Wall -Wextra)
 
 add_subdirectory(lib/tomlplusplus)
 
@@ -104,6 +115,7 @@ target_link_libraries(burrow_config
         tomlplusplus::tomlplusplus
 )
 target_compile_options(burrow_config PRIVATE -Wall -Wextra)
+
 # Executable
 add_executable(burrow
     src/core/main.cpp
@@ -111,8 +123,10 @@ add_executable(burrow
 target_link_libraries(burrow
     PRIVATE
         burrow_session
+        burrow_protocol
         burrow_config     # also brings in net, crypto, log and core
 )
 target_compile_options(burrow PRIVATE -Wall -Wextra)
+
 enable_testing()
 add_subdirectory(test)

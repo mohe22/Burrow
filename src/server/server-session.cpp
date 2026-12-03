@@ -26,7 +26,7 @@ namespace Burrow::Server {
             close(Session::Error::SessionTooOld, now);
             return Session::BaseSession::Action::None;
         }
-
+        
         switch (state()) {
             case Session::State::Pending:
                 if (sinceCreated(now) >= timers.confirmTimeout) 
