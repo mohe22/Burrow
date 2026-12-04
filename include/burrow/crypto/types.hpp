@@ -9,7 +9,9 @@ namespace Burrow::Crypto {
     // Key exchange sizes.
     constexpr std::size_t PK_LEN = crypto_box_PUBLICKEYBYTES; // Public key size, 32 bytes.
     constexpr std::size_t SK_LEN = crypto_box_SECRETKEYBYTES; // Secret key size, 32 bytes.
-
+    constexpr std::size_t EPK_LEN = PK_LEN;
+    
+    
     // XChaCha20-Poly1305 (24-byte nonce, 16-byte authentication tag).
     constexpr std::size_t XCHACHA20_KEY_LEN  = crypto_aead_xchacha20poly1305_ietf_KEYBYTES;
     constexpr std::size_t XCHACHA20_NONCE_LEN = crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
@@ -59,9 +61,8 @@ namespace Burrow::Crypto {
 
     using XChaCha20Nonce = std::array<Byte, XCHACHA20_NONCE_LEN>;
     using ChaCha20Nonce  = std::array<Byte, CHACHA20_NONCE_LEN>;
-    using AES256GCMNonce  = std::array<Byte, AES256GCM_TAG_LEN>;
+    using AES256GCMNonce = std::array<Byte, AES256GCM_NONCE_LEN>;  
     using AEGIS256Nonce = std::array<Byte, crypto_aead_aegis256_NPUBBYTES>;
-
 
     using BoxNonce = std::array<Byte, BOX_NONCE_LEN>;
 
@@ -82,5 +83,12 @@ namespace Burrow::Crypto {
         std::same_as<T, ChaCha20Key>  ||
         std::same_as<T, AES256GCMKey> ||
         std::same_as<T, AEGIS256Key>;
+
+    template<typename T>
+    concept Nonce =
+        std::same_as<T,XChaCha20Nonce> ||
+        std::same_as<T,ChaCha20Nonce> ||
+        std::same_as<T,AES256GCMNonce> ||
+        std::same_as<T,AEGIS256Nonce>;
 
 } // namespace Burrow::Crypto

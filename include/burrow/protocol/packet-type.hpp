@@ -21,5 +21,20 @@ namespace Burrow::Protocol {
         }
         return std::nullopt;
     }
+    enum class CipherSuite : std::uint8_t {
+        XChaCha20Poly1305 = 1 << 0, // 00000001
+        ChaCha20Poly1305  = 1 << 1, // 00000010
+        AES256GCM = 1 << 2, // 00000100
+        AEGIS256  = 1 << 3  // 00001000
+    };
 
+    constexpr CipherSuite operator|(   CipherSuite lhs, CipherSuite rhs) noexcept {
+       return static_cast<CipherSuite>( static_cast<std::uint8_t>(lhs) | static_cast<std::uint8_t>(rhs));
+    }
+    constexpr CipherSuite operator&(CipherSuite lhs,CipherSuite rhs) noexcept {
+        return static_cast<CipherSuite>(static_cast<std::uint8_t>(lhs) &static_cast<std::uint8_t>(rhs));
+    }
+    constexpr bool isSupport(CipherSuite supported,CipherSuite cipher) noexcept {
+        return (supported & cipher) == cipher;
+    }
 } // namespace Burrow::Protocol

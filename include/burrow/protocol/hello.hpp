@@ -1,56 +1,58 @@
-// #pragma once
+#pragma once
 
-// #include <burrow/crypto/types.hpp>
-// #include <burrow/core/timer.hpp>
-// #include <burrow/protocol/packet-type.hpp>
+#include <burrow/crypto/types.hpp>
+#include <burrow/core/timer.hpp>
+#include <burrow/protocol/packet-type.hpp>
 
-// namespace Burrow::Protocol {
+namespace Burrow::Protocol {
 
-//     struct Hello {
-//         // Total size of the unencrypted packet header.
-//         static constexpr std::size_t HEADER_SIZE =
-//             sizeof(PacketType) + Crypto::PK_LEN + Crypto::NONCE_LEN;
+    // First packet of the handshake, sent from client to server.
+    // Wire layout: [Type][Client PK][Nonce] [EPK][Timestamp][Ciphers]
+    //               <------ Header ------>  <------- Body -------->
+    template<Crypto::Nonce NonceType>
+    struct Hello {
+        static constexpr std::size_t HEADER_SIZE =
+            sizeof(PacketType) + Crypto::PK_LEN + sizeof(NonceType);
 
-//         // Size of the decrypted payload.
-//         static constexpr std::size_t BODY_SIZE =
-//             Crypto::PK_LEN + sizeof(TimestampMs);
+        static constexpr std::size_t BODY_SIZE =
+            Crypto::EPK_LEN + sizeof(TimestampMs) + sizeof(CipherSuite);
 
-//         // Total packet size (header + encrypted body).
-//         static constexpr std::size_t WIRE_SIZE = HEADER_SIZE + BODY_SIZE;
+        static constexpr std::size_t WIRE_SIZE = HEADER_SIZE + BODY_SIZE;
 
-//         // Client's long-term public key.
-//         Crypto::PK clientPublicKey{};
+        // Sent in clear, so the server knows which key and nonce to decrypt with.
+        struct Header {
+            Crypto::PK clientPublicKey{};
+            NonceType nonce{};
+        };
 
-//         // Nonce used to encrypt/decrypt the Hello body.
-//         Crypto::Nonce nonce{};
+        Header header{};
 
-//         // Client's ephemeral public key.
-//         Crypto::EPK ephemeralPublicKey{};
+        // Encrypted body.
+        Crypto::EPK ephemeralPublicKey{};
+        TimestampMs timestamp{};
+        CipherSuite supportedCiphers{};
 
-//         // Timestamp used for freshness validation.
-//         TimestampMs timestamp{};
+        // Reads only the header, before decryption.
+        // Accepts any buffer of at least HEADER_SIZE bytes.
+        // Errors: BadSize, WrongType.
+        [[nodiscard]] static Result<Header> peek(ConstByteSpan wire) noexcept;
 
-//         struct Header {
-//             Crypto::PK clientPublicKey;
-//             Crypto::Nonce nonce;
-//         };
+        // Reads the body after you decrypt it. Needs exactly BODY_SIZE bytes.
+        // `header` is left empty; fill it from peek().
+        // Errors: BadSize.
+        [[nodiscard]] static Result<Hello> deserialize(ConstByteSpan decryptedBody) noexcept;
 
-//         // Extracts the unencrypted header without parsing the encrypted body.
-//         [[nodiscard]] static Result<Header> peek(ConstByteSpan wire) noexcept;
+        // Reads a whole packet whose body is not encrypted. Needs exactly WIRE_SIZE bytes.
+        // Same as peek() + deserialize().
+        // Errors: BadSize, WrongType.
+        [[nodiscard]] static Result<Hello> parse(ConstByteSpan wire) noexcept;
 
-//         // Parses the decrypted body into a Hello packet.
-//         [[nodiscard]] static Result<Hello> deserialize(ConstByteSpan decryptedBody) noexcept;
+        // Writes the packet to `out`, unencrypted. `out` needs at least WIRE_SIZE bytes.
+        // Returns the number of bytes written (WIRE_SIZE).
+        // Errors: BadSize.
+        [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
+    };
 
-//         // Parses the complete wire packet, including its unencrypted header and body.
-//         [[nodiscard]] static Result<Hello> parse(ConstByteSpan wire) noexcept;
+}
 
-//         // Serializes the complete Hello packet into the provided output buffer.
-//         // Returns the number of bytes written.
-//         [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
-//     };
-
-//     // Ensures the Hello packet has the expected wire size.
-//     static_assert(Hello::WIRE_SIZE == 97,
-//                   "The Hello packet must be 97 bytes on both sides");
-
-// }
+#include <burrow/protocol/hello.tpp>

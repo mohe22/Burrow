@@ -1,49 +1,64 @@
-// #pragma once
+#pragma once
 
-// #include <burrow/crypto/types.hpp>
-// #include <burrow/core/timer.hpp>
-// #include <burrow/protocol/packet-type.hpp>
+#include <burrow/crypto/types.hpp>
+#include <burrow/core/timer.hpp>
+#include <burrow/protocol/packet-type.hpp>
 
-// namespace Burrow::Protocol {
-//     struct Reply {
-//         // Size of the unencrypted header: packet type + nonce.
-//         static constexpr std::size_t HEADER_SIZE = sizeof(PacketType) + Crypto::NONCE_LEN;
+namespace Burrow::Protocol {
 
-//         // Size of the decrypted body: server EPK + session ID + IP + prefix + timestamp.
-//         static constexpr std::size_t BODY_SIZE = Crypto::PK_LEN +
-//             sizeof(std::uint32_t) +
-//             sizeof(std::uint32_t) +
-//             sizeof(std::uint8_t) +
-//             sizeof(TimestampMs);
+    // Server's answer to Hello. It completes the handshake and assigns the session.
+    // Wire layout: [Type][Nonce] [Server EPK][Session ID][IP][Prefix][Timestamp][Cipher]
+    //              <-Header->    <------------------------ Body ------------------------>
+    template<Crypto::Nonce NonceType>
+    struct Reply {
+        static constexpr std::size_t HEADER_SIZE = sizeof(PacketType) + sizeof(NonceType);
 
-//         // Total wire packet size: header + body.
-//         static constexpr std::size_t WIRE_SIZE = HEADER_SIZE + BODY_SIZE;
+        static constexpr std::size_t BODY_SIZE =
+            Crypto::EPK_LEN +
+            sizeof(std::uint32_t) +   // session ID
+            sizeof(std::uint32_t) +   // IP
+            sizeof(std::uint8_t) +    // prefix
+            sizeof(TimestampMs) +
+            sizeof(CipherSuite);
 
-//         Crypto::Nonce nonce{};
-//         Crypto::EPK serverEphemeralPublicKey{};
-//         std::uint32_t sessionId{};
-//         std::uint32_t ip{};
-//         std::uint8_t prefix{};
-//         TimestampMs timestamp{};
+        static constexpr std::size_t WIRE_SIZE = HEADER_SIZE + BODY_SIZE;
 
-//         // Unencrypted header fields required to process the Reply packet.
-//         struct Header {
-//             Crypto::Nonce nonce;
-//         };
+        // Sent in clear, so the client knows which nonce to decrypt with.
+        struct Header {
+            NonceType nonce{};
+        };
 
-//         // Extracts the unencrypted header without parsing the body.
-//         [[nodiscard]] static Result<Header> peek(ConstByteSpan wire) noexcept;
+        Header header{};
 
-//         // Deserializes the decrypted body into a Reply.
-//         [[nodiscard]] static Result<Reply> deserialize(ConstByteSpan decryptedBody) noexcept;
+        // Encrypted body.
+        Crypto::EPK serverEphemeralPublicKey{};
+        std::uint32_t sessionId{};   // ID the client puts in every Data packet.
+        std::uint32_t ip{};          // Tunnel IPv4 address assigned to the client.
+        std::uint8_t prefix{};       // Subnet prefix length for `ip`, e.g. 24.
+        TimestampMs timestamp{};
+        CipherSuite chosenCipher{CipherSuite::XChaCha20Poly1305}; // One cipher, picked from Hello's list.
 
-//         // Parses the complete wire packet.
-//         [[nodiscard]] static Result<Reply> parse(ConstByteSpan wire) noexcept;
+        // Reads only the header, before decryption.
+        // Accepts any buffer of at least HEADER_SIZE bytes.
+        // Errors: BadSize, WrongType.
+        [[nodiscard]] static Result<Header> peek(ConstByteSpan wire) noexcept;
 
-//         // Serializes the Reply into the output buffer.
-//         [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
-//     };
+        // Reads the body after you decrypt it. Needs exactly BODY_SIZE bytes.
+        // `header` is left empty; fill it from peek().
+        // Errors: BadSize.
+        [[nodiscard]] static Result<Reply> deserialize(ConstByteSpan decryptedBody) noexcept;
 
-//     // Ensures the Reply packet has the expected wire size.
-//     static_assert(Reply::WIRE_SIZE == 74, "The Reply packet must be 74 bytes on both sides");
-// }
+        // Reads a whole packet whose body is not encrypted. Needs exactly WIRE_SIZE bytes.
+        // Same as peek() + deserialize().
+        // Errors: BadSize, WrongType.
+        [[nodiscard]] static Result<Reply> parse(ConstByteSpan wire) noexcept;
+
+        // Writes the packet to `out`, unencrypted. `out` needs at least WIRE_SIZE bytes.
+        // Returns the number of bytes written (WIRE_SIZE).
+        // Errors: BadSize.
+        [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
+    };
+
+}
+
+#include <burrow/protocol/reply.tpp>

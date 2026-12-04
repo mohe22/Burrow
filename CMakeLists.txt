@@ -97,8 +97,6 @@ target_compile_options(burrow_crypto PRIVATE
 
 # Protocol
 add_library(burrow_protocol STATIC
-    src/protocol/hello.cpp
-    src/protocol/reply.cpp
     src/protocol/data.cpp
 )
 

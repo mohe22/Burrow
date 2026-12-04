@@ -1,16 +1,13 @@
-// Data Packet
-//
-// Plaintext layout (before encryption):
-//   [Type] [Session ID] [Counter]
-//
-// The entire packet is encrypted and authenticated.
-
 #pragma once
 
 #include <burrow/crypto/types.hpp>
 #include <burrow/protocol/packet-type.hpp>
 
 namespace Burrow::Protocol {
+
+    // Data packet exchanged between an authenticated client and server.
+    // Wire layout: [Type][Session ID][Counter]
+    //               <--------- Encrypted Body --------->
 
     struct Data {
         static constexpr std::size_t BODY_SIZE =
@@ -22,10 +19,14 @@ namespace Burrow::Protocol {
         std::uint32_t sessionId{};
         std::uint64_t counter{};
 
-        // Parses the complete decrypted packet.
+        // Reads the decrypted packet. Needs exactly BODY_SIZE bytes.
+        // Errors: BadSize, WrongType.
         [[nodiscard]] static Result<Data> deserialize(ConstByteSpan plaintext) noexcept;
 
-        // Serializes the packet into plaintext.
+        // Writes the packet to `out`, unencrypted.
+        // `out` needs at least BODY_SIZE bytes.
+        // Returns the number of bytes written (BODY_SIZE).
+        // Errors: BadSize.
         [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
     };
 
