@@ -7,7 +7,6 @@
 #include <charconv>
 #include <cstring>
 #include <format>
-#include <initializer_list>
 #include <span>
 
 namespace Burrow::Config {
@@ -326,5 +325,74 @@ namespace Burrow::Config {
 
         return c;
     }
+    Result<Peer> loadPeer(const toml::node& entry, const uint32_t serverIP,const uint32_t mask,const uint32_t network,const uint32_t broadcast) noexcept {
+        const auto* table = entry.as_table();
+        if (!table)
+            return std::unexpected(Error::InvalidPeerEntry);
+
+        const auto name = table->get_as<std::string>("name");
+        const auto publicKey = table->get_as<std::string>("public_key");
+        const auto ip = table->get_as<std::string>("allowed_ip");
+        const auto expiresAt = table->get_as<toml::date_time>("expires_at");
+        if (!name || !publicKey || !ip || !expiresAt)
+            return std::unexpected(Error::InvalidPeerEntry);
+    
+       if (name->get().empty() || name->get().size() >= sizeof(Peer::name))
+            return std::unexpected(Error::InvalidPeerName);
+
+        auto pk = Crypto::decodeHex(publicKey->get(), Crypto::PK_LEN);
+        if (!pk)
+            return std::unexpected(Error::InvalidKey);
+        in_addr peerAddr{};
+        const std::string peerIPString = ip->get();
+        if (inet_pton(AF_INET, peerIPString.c_str(), &peerAddr) != 1)
+            return std::unexpected(Error::InvalidPeerAddress);
+        
+        const uint32_t peerIP = ntohl(peerAddr.s_addr);
+        if ((peerIP & mask) != network)
+            return std::unexpected(Error::PeerAddressOutOfSubnet);
+
+        // not the network or broadcast address
+        if (peerIP == network || peerIP == broadcast)
+            return std::unexpected(Error::PeerAddressOutOfSubnet);
+
+        // not the server address
+        if (peerIP == serverIP)
+                return std::unexpected(Error::PeerAddressConflict);
+        
+        const auto& dt = expiresAt->get();
+        if (dt.is_local() || !dt.offset)
+            return std::unexpected(Error::InvalidPeerExpiration);
+                
+        const auto& d  = dt.date;
+        const auto& tm = dt.time;
+
+        const auto utc =
+            std::chrono::sys_days{
+                std::chrono::year{d.year} /
+                std::chrono::month{d.month} /
+                std::chrono::day{d.day}
+            }.time_since_epoch()
+            + std::chrono::hours{tm.hour}
+            + std::chrono::minutes{tm.minute}
+            + std::chrono::seconds{tm.second}
+            + std::chrono::nanoseconds{tm.nanosecond}
+            - std::chrono::minutes{dt.offset->minutes};
+
+        const WallTime expiration{
+            std::chrono::duration_cast<WallClock::duration>(utc)
+        };
+
+        if (expiration <= wallNow())
+            return std::unexpected(Error::ExpiredPeer);
+
+        Peer peer{};
+       std::memcpy(peer.name,  name->get().data(),  name->get().size());
+        std::memcpy(peer.publickKey.data(), pk->data(), Crypto::PK_LEN);
+        peer.ip = peerIP;
+        peer.expiresAt = expiration;
+        return peer;
+    
+   }
 
 } // namespace Burrow::Config

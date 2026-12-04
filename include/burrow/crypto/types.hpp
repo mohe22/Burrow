@@ -2,7 +2,7 @@
 
 #include <burrow/core/bytes.hpp>
 #include <burrow/core/result.hpp>
-
+#include <variant>
 #include <sodium.h>
 
 namespace Burrow::Crypto {
@@ -76,6 +76,8 @@ namespace Burrow::Crypto {
 
     using XChaCha20SessionKeys = SessionKeys<XChaCha20Key>;
     using ChaCha20SessionKeys  = SessionKeys<ChaCha20Key>;
+    using AES256GCMSessionKeys = SessionKeys<AES256GCMKey>;
+    using AEGIS256SessionKeys  = SessionKeys<AEGIS256Key>;
 
     template<typename T>
     concept AEADKey =
@@ -90,5 +92,12 @@ namespace Burrow::Crypto {
         std::same_as<T,ChaCha20Nonce> ||
         std::same_as<T,AES256GCMNonce> ||
         std::same_as<T,AEGIS256Nonce>;
+
+    using AnySessionKeys = std::variant<
+        XChaCha20SessionKeys,
+        ChaCha20SessionKeys,
+        AES256GCMSessionKeys,
+        AEGIS256SessionKeys
+    >;
 
 } // namespace Burrow::Crypto

@@ -1,12 +1,15 @@
 #pragma once
 
 #include <burrow/core/timer.hpp>
-#include <burrow/crypto/crypto.hpp>
+#include <burrow/crypto/types.hpp>
 #include <burrow/crypto/replay_window.hpp>
 #include <burrow/net/address.hpp>
 #include <burrow/session/error.hpp>
 
-#include <optional>
+#include <burrow/protocol/packet-type.hpp>
+
+
+
 
 namespace Burrow::Session {
 
@@ -19,13 +22,14 @@ namespace Burrow::Session {
         Closed,
         Error
     };
-
     class BaseSession {
-    public:
+        public:
         enum class Action : std::uint8_t { None, ResendHello, SendKeepAlive, NewHandshake };
 
-        explicit BaseSession(MonoTime now,uint32_t tunnelIp,std::optional<WallTime> expireAt,const Net::Address& peerAddress) noexcept;
+        explicit BaseSession(MonoTime now,std::uint32_t tunnelIp,WallTime expireAt,Id id) noexcept;
+        
         virtual ~BaseSession() noexcept;
+
 
         BaseSession(const BaseSession&) = delete;
         BaseSession& operator=(const BaseSession&) = delete;
@@ -36,13 +40,21 @@ namespace Burrow::Session {
         [[nodiscard]] Error error() const noexcept { return error_; }
         [[nodiscard]] Id id() const noexcept { return id_; }
         [[nodiscard]] const Net::Address& peerAddress() const noexcept { return peerAddress_; }
-    
+        [[nodiscard]] std::uint32_t tunnelIp() const noexcept { return tunnelIp_; }
+        [[nodiscard]] const WallTime expireAt() const noexcept { return expireAt_; }
+        [[nodiscard]] std::uint64_t bytesSent() const noexcept { return bytesSent_; }
+        [[nodiscard]] std::uint64_t bytesReceived() const noexcept { return bytesReceived_; }
+
+        [[nodiscard]] bool isEstablished() const noexcept { return state_ == State::Established || state_ == State::Idle; }
+        [[nodiscard]] bool isEnded() const noexcept { return state_ == State::Closed || state_ == State::Error; }
+
         [[nodiscard]] auto sinceCreated(MonoTime now) const noexcept { return now - createdAt_; }
         [[nodiscard]] auto age(MonoTime now) const noexcept { return now - establishedAt_; }
         [[nodiscard]] auto sinceLastActivity(MonoTime now) const noexcept { return now - lastActivityAt_; }
         [[nodiscard]] auto sinceEnded(MonoTime now) const noexcept { return now - endedAt_; }
 
         [[nodiscard]] Result<std::uint64_t> nextCounter() noexcept;
+
         [[nodiscard]] Result<std::size_t> sealPacket(std::uint64_t counter, ByteSpan buffer, std::size_t plaintextLen, ConstByteSpan ad) noexcept;
         [[nodiscard]] Result<std::size_t> openPacket(ByteSpan packet, ConstByteSpan ad, std::uint64_t counter, MonoTime now) noexcept;
         
@@ -50,7 +62,7 @@ namespace Burrow::Session {
         // Call only after a packet decrypts and passes the replay check.
         void setId(Id id) noexcept { id_ = id; }
         void setPeerAddress(const Net::Address& addr) noexcept { peerAddress_ = addr; }
-        
+        void setChiper(Protocol::CipherSuite chiper) noexcept {chiperType_ = chiper;}
         // Called once per second by the owner, with the same `now` and `wall` for every session.
         // Must check, in this order:
         //   0. state is Closed or Error  -> return Action::None
@@ -84,17 +96,16 @@ namespace Burrow::Session {
         MonoTime lastActivityAt_; 
         // when the session was ended (closed or error).
         MonoTime endedAt_;
-        std::optional<WallTime> expireAt_; // from peers.toml, none = never
+        WallTime expireAt_; // from peers.toml, none = never
         
-
+        Protocol::CipherSuite chiperType_{Protocol::CipherSuite::XChaCha20Poly1305};
     private:
         void end(State s, Error e, MonoTime now) noexcept;
 
         Crypto::ReplayWindow replayWindow_{};
         std::uint64_t sendCounter_{0};
-        // Crypto::SessionKeys keys_;
         Id id_{0};
-
+        Crypto::AnySessionKeys keys_{};
         std::uint64_t bytesSent_{0};
         std::uint64_t bytesReceived_{0};
         

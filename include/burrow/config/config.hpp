@@ -3,13 +3,9 @@
 #include <burrow/core/result.hpp>
 #include <burrow/crypto/crypto.hpp>
 #include <burrow/net/address.hpp>
+#include <burrow/core/timer.hpp>
 
 #include <toml++/toml.hpp>
-
-#include <chrono>
-#include <cstdint>
-#include <string>
-#include <string_view>
 
 namespace Burrow::Config {
 
@@ -72,6 +68,14 @@ namespace Burrow::Config {
     struct Limits {
         int maxClients{100};
     };
+    struct Peer {
+      char name[120]; 
+      Crypto::PK publickKey;  
+      uint32_t ip;
+      WallTime expiresAt;    
+    };
+    Result<Peer> loadPeer(const toml::node& entry, const uint32_t serverIp,const uint32_t mask,const uint32_t network,const uint32_t brodcast) noexcept;
+
 
     [[nodiscard]] Result<toml::table> loadTomlFile(std::string_view path) noexcept;
 

@@ -10,8 +10,8 @@ mtu = 1500
 
 # Keys (generate your own, never reuse a key that was shared)
 [keys]
-private_key = "..."
-public_key = "..."
+private_key= "4a240a6997ac2805b9a0fcdfbef06ca724e5d3c6eeb9edd75f7c52f4e3901cce"
+public_key= "88521c9d9f8e8d6b84fe19793d6249a590c8fc6146694f0d11774f43e7562d28"
 
 # Peers: allowed clients (public key, allowed IP, expiry date)
 [peers]
@@ -41,8 +41,8 @@ confirm_timeout_ms = 30000
 idle_after_ms = 60000
 
 # No authenticated packet for this long: Idle -> Closed.
-# Must be greater than idle_after_ms. A peer in peers.toml may override it.
+# Must be greater than idle_after_ms.
 close_after_ms = 600000
 
 [limits]
-max_clients = 1000
+max_clients = 100

@@ -34,8 +34,7 @@ set_target_properties(Sodium::Sodium PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${BURROW_SODIUM_INCLUDE_DIR}"
 )
 
-# spdlog: use the system package if present, else lib/spdlog,
-# else download it.
+# spdlog
 find_package(spdlog QUIET)
 
 if(NOT spdlog_FOUND)
@@ -46,8 +45,8 @@ if(NOT spdlog_FOUND)
 
         FetchContent_Declare(spdlog
             GIT_REPOSITORY https://github.com/gabime/spdlog.git
-            GIT_TAG        v1.15.3
-            GIT_SHALLOW    TRUE
+            GIT_TAG v1.15.3
+            GIT_SHALLOW TRUE
         )
 
         FetchContent_MakeAvailable(spdlog)
@@ -172,6 +171,27 @@ target_compile_options(burrow_config PRIVATE
     -Wextra
 )
 
+# Server
+add_library(burrow_server STATIC
+    src/server/server-session.cpp
+    src/server/session-manager.cpp
+)
+
+target_link_libraries(burrow_server
+    PUBLIC
+        burrow_core
+        burrow_log
+        burrow_session
+        burrow_config
+        burrow_net
+        burrow_crypto
+)
+
+target_compile_options(burrow_server PRIVATE
+    -Wall
+    -Wextra
+)
+
 # Executable
 add_executable(burrow
     src/core/main.cpp
@@ -179,9 +199,8 @@ add_executable(burrow
 
 target_link_libraries(burrow
     PRIVATE
-        burrow_session
+        burrow_server
         burrow_protocol
-        burrow_config
 )
 
 target_compile_options(burrow PRIVATE

@@ -29,6 +29,7 @@ namespace Burrow::Session {
 
     constexpr std::string_view toString(Error e) noexcept {
         switch (e) {
+        case Error::None: return "None";
         case Error::ConfirmTimeout:   return "first authenticated packet did not arrive in time";
         case Error::HelloGiveUp:      return "no reply to hello, giving up";
         case Error::IdleTimeout:      return "session idle for too long";
