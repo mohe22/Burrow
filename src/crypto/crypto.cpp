@@ -1,141 +1,288 @@
+
 #include <burrow/crypto/crypto.hpp>
-#include <burrow/crypto/error.hpp>
 
 namespace Burrow::Crypto {
 
     Result<void> init() noexcept {
-        if (sodium_init() != 0)
+        if (sodium_init() < 0)
             return fail(Error::InitFailed);
+
         return {};
     }
 
-    Result<Bytes> decodeHex(std::string_view hex, size_t length) noexcept {
+    Result<Bytes> decodeHex(std::string_view hex, std::size_t length) noexcept {
         if (hex.size() != length * 2)
             return fail(Error::InvalidHexLength);
 
         Bytes buffer(length);
-        size_t decodedSize = 0;
+        std::size_t decodedSize = 0;
 
-        if (sodium_hex2bin(buffer.data(), buffer.size(), hex.data(), hex.size(),nullptr, &decodedSize, nullptr) != 0) {
+        if (sodium_hex2bin(buffer.data(), buffer.size(),hex.data(), hex.size(),nullptr, &decodedSize, nullptr) != 0) {
             clearBuffer(buffer.data(), buffer.size());
             return fail(Error::HexDecodeFailed);
         }
+
         if (decodedSize != length) {
             clearBuffer(buffer.data(), buffer.size());
             return fail(Error::InvalidDecodedSize);
         }
+
         return buffer;
     }
 
-    Result<EKeyPair> generateEphermalKeyPair() noexcept {
+    Result<EKeyPair> generateEphemeralKeyPair() noexcept {
         EKeyPair e{};
+
         if (crypto_kx_keypair(e.e_pk.data(), e.e_sk.data()) != 0)
             return fail(Error::KeypairFailed);
+
         return e;
     }
 
-    void addRandomBytes(void* const buf, const size_t size) noexcept {
+    void addRandomBytes(void* buf, std::size_t size) noexcept {
         randombytes_buf(buf, size);
     }
 
-    void clearBuffer(void* const buf, const size_t size) noexcept {
+    void clearBuffer(void* buf, std::size_t size) noexcept {
         sodium_memzero(buf, size);
     }
 
-    Result<void> cryptoBoxOpenEasy(std::span<const Byte> ciphertext, const Nonce& nonce,const PK& publicKey, const SK& secretKey,std::span<Byte> plaintext) noexcept {
-        if (ciphertext.size() < MAC_LEN)
+
+    // crypto_box
+
+   Result<std::size_t> cryptoBoxEasyInPlace(ByteSpan buffer,std::size_t plaintextLen,const BoxNonce& nonce,const PK& pk,const SK& sk) noexcept {
+        if (plaintextLen > buffer.size() ||buffer.size() - plaintextLen < BOX_MAC_LEN) {
             return fail(Error::InvalidCiphertextLength);
-
-        if (plaintext.size() < ciphertext.size() - MAC_LEN)
-            return fail(Error::InvalidPlaintext);
-
-        if (crypto_box_open_easy(plaintext.data(), ciphertext.data(), ciphertext.size(),nonce.data(), publicKey.data(), secretKey.data()) != 0) {
-            clearBuffer(plaintext.data(), plaintext.size());
-            return fail(Error::DecryptionFailed);
         }
-        return {};
-    }
 
-    Result<void> cryptoBoxEasy(std::span<const Byte> plaintext, const Nonce& nonce, const PK& publicKey,const SK& secretKey, std::span<Byte> ciphertext) noexcept {
-        if (ciphertext.size() < plaintext.size() + MAC_LEN)
-            return fail(Error::InvalidCiphertextLength);
+        if (crypto_box_easy(buffer.data(),buffer.data(),plaintextLen,nonce.data(),pk.data(),sk.data()) != 0) {
 
-        if (crypto_box_easy(ciphertext.data(), plaintext.data(), plaintext.size(),nonce.data(), publicKey.data(), secretKey.data()) != 0) {
-            clearBuffer(ciphertext.data(), ciphertext.size());
+            clearBuffer(buffer.data(), buffer.size());
             return fail(Error::BoxEncryptFailed);
         }
-        return {};
+
+        return plaintextLen + BOX_MAC_LEN;
     }
 
-    // https://doc.libsodium.org/public-key_cryptography/authenticated_encryption
-    Result<Bytes> cryptoBoxEasy(std::span<const Byte> plaintext, const Nonce& nonce, const PK& publicKey, const SK& secretKey) noexcept {
-        Bytes ciphertext(plaintext.size() + MAC_LEN);
-        if (crypto_box_easy(ciphertext.data(), plaintext.data(), plaintext.size(),nonce.data(), publicKey.data(), secretKey.data()) != 0) {
-            clearBuffer(ciphertext.data(), ciphertext.size());
-            return fail(Error::BoxEncryptFailed);
-        }
-        return ciphertext;
-    }
 
-    Result<Bytes> cryptoBoxOpenEasy(std::span<const Byte> ciphertext, const Nonce& nonce, const PK& publicKey, const SK& secretKey) noexcept {
-        if (ciphertext.size() < MAC_LEN) // must at least contain the MAC
+    Result<std::size_t> cryptoBoxOpenEasyInPlace(ByteSpan buffer,const BoxNonce& nonce,const PK& pk,const SK& sk) noexcept {
+        if (buffer.size() < BOX_MAC_LEN)
             return fail(Error::InvalidCiphertextLength);
 
-        Bytes plaintext(ciphertext.size() - MAC_LEN);
-        if (crypto_box_open_easy(plaintext.data(), ciphertext.data(), ciphertext.size(),nonce.data(), publicKey.data(), secretKey.data()) != 0) {
-            clearBuffer(plaintext.data(), plaintext.size());
+        const std::size_t ciphertextLen = buffer.size();
+
+        if (crypto_box_open_easy(buffer.data(),buffer.data(),ciphertextLen,nonce.data(),pk.data(),sk.data()) != 0) {
+            clearBuffer(buffer.data(), buffer.size());
             return fail(Error::DecryptionFailed);
         }
-        return plaintext;
+
+        return ciphertextLen - BOX_MAC_LEN;
     }
 
-    Result<SessionKeys> deriveClientSessionKeys(const EKeyPair& clientKeyPair, const EPK& serverPublicKey) noexcept {
-        SessionKeys keys{};
-        if (crypto_kx_client_session_keys(keys.rx.data(), keys.tx.data(), clientKeyPair.e_pk.data(), clientKeyPair.e_sk.data(), serverPublicKey.data()) != 0)
-            return fail(Error::KeyDerivationFailed);
-        return keys;
-    }
 
-    Result<SessionKeys> deriveServerSessionKeys(const EKeyPair& serverKeyPair, const EPK& clientPublicKey) noexcept {
-        SessionKeys keys{};
-        if (crypto_kx_server_session_keys(keys.rx.data(), keys.tx.data(), serverKeyPair.e_pk.data(), serverKeyPair.e_sk.data(), clientPublicKey.data()) != 0)
-            return fail(Error::KeyDerivationFailed);
-        return keys;
-    }
 
-    Result<size_t> sealPacket(const SessionKey& txKey, std::span<Byte> buffer, size_t plaintextLen, std::span<const Byte> ad, const Nonce& nonce) noexcept {
-        if (buffer.size() < plaintextLen + crypto_aead_xchacha20poly1305_ietf_ABYTES)
+    Result<std::size_t> encryptXChaCha20(const XChaCha20Key& txKey,ByteSpan buffer,std::size_t plaintextLen,ConstByteSpan ad,const XChaCha20Nonce& nonce) noexcept {
+
+        if (plaintextLen > buffer.size() ||  buffer.size() - plaintextLen < XCHACHA20_TAG_LEN) {
             return fail(Error::InvalidPlaintext);
+        }
 
         unsigned long long ciphertextLen = 0;
+
         if (crypto_aead_xchacha20poly1305_ietf_encrypt(
-                buffer.data(), &ciphertextLen,
-                buffer.data(), plaintextLen,
-                ad.data(), ad.size(),
-                nullptr, nonce.data(), txKey.data()
-            ) != 0) {
+                buffer.data(),
+                &ciphertextLen,
+                buffer.data(),
+                plaintextLen,
+                ad.data(),
+                ad.size(),
+                nullptr,
+                nonce.data(),
+                txKey.data()) != 0) {
+
             clearBuffer(buffer.data(), buffer.size());
             return fail(Error::EncryptionFailed);
         }
-        return static_cast<size_t>(ciphertextLen);
+
+        return static_cast<std::size_t>(ciphertextLen);
     }
 
-    Result<size_t> openPacket(const SessionKey& rxKey, std::span<Byte> buffer, std::span<const Byte> ad, const Nonce& nonce) noexcept {
-        if (buffer.size() < crypto_aead_xchacha20poly1305_ietf_ABYTES)
+    Result<std::size_t> decryptXChaCha20(const XChaCha20Key& rxKey,ByteSpan buffer,ConstByteSpan ad,const XChaCha20Nonce& nonce) noexcept {
+        if (buffer.size() < XCHACHA20_TAG_LEN)
             return fail(Error::InvalidCiphertextLength);
-
         unsigned long long plaintextLen = 0;
         if (crypto_aead_xchacha20poly1305_ietf_decrypt(
-                buffer.data(), &plaintextLen,
+                buffer.data(),
+                &plaintextLen,
                 nullptr,
-                buffer.data(), buffer.size(),
-                ad.data(), ad.size(),
-                nonce.data(), rxKey.data()
-            ) != 0) {
+                buffer.data(),
+                buffer.size(),
+                ad.data(),
+                ad.size(),
+                nonce.data(),
+                rxKey.data()) != 0) {
+
             clearBuffer(buffer.data(), buffer.size());
             return fail(Error::DecryptionFailed);
         }
-        return static_cast<size_t>(plaintextLen);
+
+        return static_cast<std::size_t>(plaintextLen);
     }
+
+    Result<std::size_t> encryptChacha20IETF(const ChaCha20Key& txKey,ByteSpan buffer,std::size_t pLength, ConstByteSpan ad, const ChaCha20Nonce& nonce ) noexcept {
+        if (pLength > buffer.size() ||buffer.size() - pLength < CHACHA20_TAG_LEN)
+            return fail(Error::InvalidPlaintext);
+        unsigned long long plaintextLen = 0;
+        if(crypto_aead_chacha20poly1305_ietf_encrypt(
+            buffer.data(), // output buffer
+            &plaintextLen, // output result
+            buffer.data(), // plainText
+            pLength, // size plainText
+            ad.data(),
+            ad.size(),
+            nullptr,
+            nonce.data(),
+            txKey.data()
+        )!=0){
+            clearBuffer(buffer.data(),buffer.size());
+            return fail(Error::DecryptionFailed);
+        }
+        return static_cast<std::size_t>(plaintextLen);
+    }
+    Result<std::size_t> decryptChacha20IETF(const ChaCha20Key& rxKey,ByteSpan buffer, ConstByteSpan ad, const ChaCha20Nonce& nonce ) noexcept{
+        if (buffer.size() < CHACHA20_TAG_LEN)
+            return fail(Error::InvalidCiphertextLength);
+        unsigned long long plaintextLen = 0;
+
+        if (crypto_aead_chacha20poly1305_ietf_decrypt(
+            buffer.data(), // plaintext output (in-place)
+            &plaintextLen,
+            nullptr,
+            buffer.data(), // ciphertext input
+            buffer.size(),
+            ad.data(),
+            ad.size(),
+            nonce.data(),
+            rxKey.data()
+        ) != 0) {
+            clearBuffer(buffer.data(), buffer.size());
+            return fail(Error::DecryptionFailed);
+        }
+    
+        return static_cast<std::size_t>(plaintextLen);
+
+    }
+  
+
+    // AES-256-GCM
+
+    Result<std::size_t> encryptAES256GCM(const AES256GCMKey& txKey,ByteSpan buffer,std::size_t plaintextLen,ConstByteSpan ad,const AES256GCMNonce& nonce) noexcept {
+        if (plaintextLen > buffer.size() || buffer.size() - plaintextLen < AES256GCM_TAG_LEN) {
+            return fail(Error::InvalidPlaintext);
+        }
+
+        unsigned long long ciphertextLen = 0;
+
+        if (crypto_aead_aes256gcm_encrypt(
+            buffer.data(),
+            &ciphertextLen,
+            buffer.data(),
+            plaintextLen,
+            ad.data(),
+            ad.size(),
+            nullptr,
+            nonce.data(),
+            txKey.data()
+        ) != 0) {
+
+            clearBuffer(buffer.data(), buffer.size());
+            return fail(Error::EncryptionFailed);
+        }
+
+        return static_cast<std::size_t>(ciphertextLen);
+    }
+
+
+    Result<std::size_t> decryptAES256GCM(const AES256GCMKey& rxKey,ByteSpan buffer,ConstByteSpan ad,const AES256GCMNonce& nonce) noexcept {
+        if (buffer.size() < AES256GCM_TAG_LEN)
+            return fail(Error::InvalidCiphertextLength);
+        unsigned long long plaintextLen = 0;
+        if (crypto_aead_aes256gcm_decrypt(
+            buffer.data(),
+            &plaintextLen,
+            nullptr,
+            buffer.data(),
+            buffer.size(),
+            ad.data(),
+            ad.size(),
+            nonce.data(),
+            rxKey.data()
+        ) != 0) {
+            clearBuffer(buffer.data(), buffer.size());
+            return fail(Error::DecryptionFailed);
+        }
+
+        return static_cast<std::size_t>(plaintextLen);
+    }
+
+
+    bool isAES256Available() noexcept {
+        return crypto_aead_aes256gcm_is_available() == 1;
+    };
+
+    Result<std::size_t> encryptAEGIS256(const AEGIS256Key& txKey,ByteSpan buffer,std::size_t plaintextLen,ConstByteSpan ad,const AEGIS256Nonce& nonce) noexcept {
+        if (plaintextLen > buffer.size() ||
+            buffer.size() - plaintextLen < AEGIS256_TAG_LEN) {
+            return fail(Error::InvalidPlaintext);
+        }
+
+        unsigned long long ciphertextLen = 0;
+
+        if (crypto_aead_aegis256_encrypt(
+            buffer.data(),
+            &ciphertextLen,
+            buffer.data(),
+            plaintextLen,
+            ad.data(),
+            ad.size(),
+            nullptr,
+            nonce.data(),
+            txKey.data()
+        ) != 0) {
+
+            clearBuffer(buffer.data(), buffer.size());
+            return fail(Error::EncryptionFailed);
+        }
+
+        return static_cast<std::size_t>(ciphertextLen);
+    }
+
+
+    Result<std::size_t> decryptAEGIS256(const AEGIS256Key& rxKey,ByteSpan buffer,ConstByteSpan ad,const AEGIS256Nonce& nonce) noexcept {
+        if (buffer.size() < AEGIS256_TAG_LEN)
+            return fail(Error::InvalidCiphertextLength);
+
+        unsigned long long plaintextLen = 0;
+
+        if (crypto_aead_aegis256_decrypt(
+            buffer.data(),
+            &plaintextLen,
+            nullptr,
+            buffer.data(),
+            buffer.size(),
+            ad.data(),
+            ad.size(),
+            nonce.data(),
+            rxKey.data()
+        ) != 0) {
+
+            clearBuffer(buffer.data(), buffer.size());
+            return fail(Error::DecryptionFailed);
+        }
+
+        return static_cast<std::size_t>(plaintextLen);
+    };
+
+
 
 } // namespace Burrow::Crypto

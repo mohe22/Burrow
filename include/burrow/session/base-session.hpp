@@ -92,11 +92,12 @@ namespace Burrow::Session {
 
         Crypto::ReplayWindow replayWindow_{};
         std::uint64_t sendCounter_{0};
-        Crypto::SessionKeys keys_;
+        // Crypto::SessionKeys keys_;
         Id id_{0};
 
         std::uint64_t bytesSent_{0};
         std::uint64_t bytesReceived_{0};
+        
     };
 
 } // namespace Burrow::Session

@@ -53,8 +53,8 @@ namespace Burrow::Session {
     }
 
     void BaseSession::wipeKeys() noexcept {
-        Crypto::clearBuffer(keys_.rx.data(), keys_.rx.size());
-        Crypto::clearBuffer(keys_.tx.data(), keys_.tx.size());
+        // Crypto::clearBuffer(keys_.rx.data(), keys_.rx.size());
+        // Crypto::clearBuffer(keys_.tx.data(), keys_.tx.size());
     }
     Result<std::uint64_t> BaseSession::nextCounter() noexcept {
         if (state_ != State::Established && state_ != State::Idle)
@@ -70,37 +70,37 @@ namespace Burrow::Session {
         else if (state_ == State::Idle) state_ = State::Established;
     }
 
-    Result<std::size_t> BaseSession::sealPacket(std::uint64_t counter, ByteSpan buffer, std::size_t plaintextLen, ConstByteSpan ad) noexcept {
-        if (state_ != State::Established && state_ != State::Idle)
-            return Burrow::fail(Error::NotEstablished);
-        if (buffer.size() < plaintextLen || buffer.size() - plaintextLen < Crypto::MAC_LEN)
-            return Burrow::fail(Error::BufferTooSmall);
+    // Result<std::size_t> BaseSession::sealPacket(std::uint64_t counter, ByteSpan buffer, std::size_t plaintextLen, ConstByteSpan ad) noexcept {
+    //     if (state_ != State::Established && state_ != State::Idle)
+    //         return Burrow::fail(Error::NotEstablished);
+    //     if (buffer.size() < plaintextLen || buffer.size() - plaintextLen < Crypto::MAC_LEN)
+    //         return Burrow::fail(Error::BufferTooSmall);
 
-        auto sealed = Crypto::sealPacket(keys_.tx, buffer, plaintextLen, ad, Crypto::makeNonce(counter));
-        if (!sealed)
-            return Burrow::fail(sealed.error());
-        bytesSent_ += *sealed;
-        return *sealed;
-    }
+    //     auto sealed = Crypto::sealPacket(keys_.tx, buffer, plaintextLen, ad, Crypto::makeNonce(counter));
+    //     if (!sealed)
+    //         return Burrow::fail(sealed.error());
+    //     bytesSent_ += *sealed;
+    //     return *sealed;
+    // }
 
-    Result<std::size_t> BaseSession::openPacket(ByteSpan packet, ConstByteSpan ad, std::uint64_t counter, MonoTime now) noexcept {
-        if (state_ != State::Pending && state_ != State::Established && state_ != State::Idle)
-            return Burrow::fail(Error::NotEstablished);
-        if (packet.size() < Crypto::MAC_LEN)
-            return Burrow::fail(Error::PacketTooShort);
+    // Result<std::size_t> BaseSession::openPacket(ByteSpan packet, ConstByteSpan ad, std::uint64_t counter, MonoTime now) noexcept {
+    //     if (state_ != State::Pending && state_ != State::Established && state_ != State::Idle)
+    //         return Burrow::fail(Error::NotEstablished);
+    //     if (packet.size() < Crypto::MAC_LEN)
+    //         return Burrow::fail(Error::PacketTooShort);
 
-        // 1. authenticate first, so a forged packet can't touch the replay window
-        auto plain = Crypto::openPacket(keys_.rx, packet, ad, Crypto::makeNonce(counter));
-        if (!plain)
-            return Burrow::fail(Error::AuthFailed);
+    //     // 1. authenticate first, so a forged packet can't touch the replay window
+    //     auto plain = Crypto::openPacket(keys_.rx, packet, ad, Crypto::makeNonce(counter));
+    //     if (!plain)
+    //         return Burrow::fail(Error::AuthFailed);
 
-        // 2. only now check the counter 
-        if (!replayWindow_.check(counter))
-            return Burrow::fail(Error::Replayed);
+    //     // 2. only now check the counter 
+    //     if (!replayWindow_.check(counter))
+    //         return Burrow::fail(Error::Replayed);
 
-        bytesReceived_ += packet.size();
-        onAuthenticated(now);
-        return *plain;
-    }
+    //     bytesReceived_ += packet.size();
+    //     onAuthenticated(now);
+    //     return *plain;
+    // }
 
 } // namespace Burrow::Session
