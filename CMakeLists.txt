@@ -116,6 +116,7 @@ add_library(burrow_net STATIC
     src/net/io-uring.cpp
     src/net/event-loop.cpp
     src/net/interface.cpp
+    src/net/udp-socket.cpp
 )
 
 target_link_libraries(burrow_net
@@ -175,6 +176,7 @@ target_compile_options(burrow_config PRIVATE
 add_library(burrow_server STATIC
     src/server/server-session.cpp
     src/server/session-manager.cpp
+    src/server/engine.cpp
 )
 
 target_link_libraries(burrow_server
@@ -185,6 +187,7 @@ target_link_libraries(burrow_server
         burrow_config
         burrow_net
         burrow_crypto
+        burrow_protocol
 )
 
 target_compile_options(burrow_server PRIVATE
@@ -204,6 +207,40 @@ target_link_libraries(burrow
 )
 
 target_compile_options(burrow PRIVATE
+    -Wall
+    -Wextra
+)
+# Client
+add_library(burrow_client STATIC
+    src/client/engine.cpp
+)
+
+target_link_libraries(burrow_client
+    PUBLIC
+        burrow_core
+        burrow_log
+        burrow_config
+        burrow_net
+        burrow_crypto
+        burrow_protocol
+)
+
+target_compile_options(burrow_client PRIVATE
+    -Wall
+    -Wextra
+)
+
+# Client Executable
+add_executable(burrow-client
+    src/client/main.cpp
+)
+
+target_link_libraries(burrow-client
+    PRIVATE
+        burrow_client
+)
+
+target_compile_options(burrow-client PRIVATE
     -Wall
     -Wextra
 )

@@ -100,8 +100,8 @@ namespace {
         std::atomic<Context::Kind> lastErrorKind{Context::Kind::Timer};
 
     protected:
-        Result<Action> onUdpPacket(Context* ctx, std::size_t size) override { return udpHandler(ctx, size); }
-        Result<Action> onTunPacket(Context* ctx, std::size_t size) override { return tunHandler(ctx, size); }
+        Result<Action> onUdpPacket(Context* ctx, std::size_t size) noexcept override { return udpHandler(ctx, size); }
+        Result<Action> onTunPacket(Context* ctx, std::size_t size) noexcept override { return tunHandler(ctx, size); }
 
         void onUdpSendComplete(const Context&, std::size_t size) noexcept override {
             lastSendSize = size;
@@ -123,7 +123,7 @@ namespace {
             return errorDecision;
         }
 
-        void onTick() override { ++ticks; }
+        void onTick() noexcept override { ++ticks; }
 
         int udpFd() noexcept override { return udp_; }
         int tunFd() noexcept override { return tun_; }

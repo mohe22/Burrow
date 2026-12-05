@@ -7,9 +7,8 @@
 
 namespace Burrow::Session {
 
-    BaseSession::BaseSession(MonoTime now,std::uint32_t tunnelIp,WallTime expireAt,Id id) noexcept
-        : createdAt_(now),tunnelIp_(tunnelIp),expireAt_(expireAt),id_(id){}
-
+     BaseSession::BaseSession(MonoTime now, std::uint32_t tunnelIp, WallTime expireAt, Id id) noexcept
+        : tunnelIp_{tunnelIp},createdAt_{now},establishedAt_{now},lastActivityAt_{now},expireAt_{expireAt},id_{id} {}
     BaseSession::~BaseSession() noexcept {
         wipeKeys();
     }
@@ -25,7 +24,6 @@ namespace Burrow::Session {
         sendCounter_ = 0;
         bytesSent_ = 0;
         bytesReceived_ = 0;
-        id_ = 0;
 
         wipeKeys();
     }

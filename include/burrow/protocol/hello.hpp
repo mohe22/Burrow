@@ -19,7 +19,7 @@ namespace Burrow::Protocol {
 
         static constexpr std::size_t WIRE_SIZE = HEADER_SIZE + BODY_SIZE;
 
-        // Sent in clear, so the server knows which key and nonce to decrypt with.
+         // Sent in clear, so the server knows which key and nonce to decrypt with.
         struct Header {
             Crypto::PK clientPublicKey{};
             NonceType nonce{};
@@ -51,8 +51,25 @@ namespace Burrow::Protocol {
         // Returns the number of bytes written (WIRE_SIZE).
         // Errors: BadSize.
         [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
+    
+        [[nodiscard]] constexpr CipherSuite preferredCipher() const noexcept {
+            constexpr CipherSuite preference[] = {
+                CipherSuite::AEGIS256,
+                CipherSuite::XChaCha20Poly1305,
+                CipherSuite::ChaCha20Poly1305,
+                CipherSuite::AES256GCM
+            };
+
+            for (const auto cipher : preference) {
+                if (isSupport(supportedCiphers, cipher))
+                    return cipher;
+            }
+
+            return CipherSuite::XChaCha20Poly1305; // Default fallback.
+        }
     };
 
+    using HelloBox = Hello<Crypto::BoxNonce>;
 }
 
 #include <burrow/protocol/hello.tpp>

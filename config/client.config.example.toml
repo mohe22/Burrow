@@ -9,9 +9,10 @@ mtu = 1500
 
 # Cryptographic identity
 [keys]
-private_key = "..."
-public_key = "..."
-server_public_key = "..."
+private_key = "ac36d84250c10f92add6f9e4ca89b203fa664b82ee6a9f6d3fdece06a008be77"
+public_key = "342d616824f0622ea0c35b3f5417021a2aff9b29a7537ff22854166fdb5e2c6c"
+server_public_key = "88521c9d9f8e8d6b84fe19793d6249a590c8fc6146694f0d11774f43e7562d28"
+
 
 # Logging
 [log]

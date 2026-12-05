@@ -41,7 +41,7 @@ namespace Burrow::Session {
         [[nodiscard]] Id id() const noexcept { return id_; }
         [[nodiscard]] const Net::Address& peerAddress() const noexcept { return peerAddress_; }
         [[nodiscard]] std::uint32_t tunnelIp() const noexcept { return tunnelIp_; }
-        [[nodiscard]] const WallTime expireAt() const noexcept { return expireAt_; }
+        [[nodiscard]] const WallTime expireAt() const  noexcept { return expireAt_; }
         [[nodiscard]] std::uint64_t bytesSent() const noexcept { return bytesSent_; }
         [[nodiscard]] std::uint64_t bytesReceived() const noexcept { return bytesReceived_; }
 
@@ -75,11 +75,11 @@ namespace Burrow::Session {
         //   Server: only changes state, always returns Action::None.
         //   Client: also returns what the caller must send (resend hello, keep-alive, new handshake).
         [[nodiscard]] virtual Action tick(MonoTime now, WallTime wall) noexcept = 0;
+        void fail(Error e, MonoTime now) noexcept;
+        void close(Error e, MonoTime now) noexcept;
     protected:
         void reset(MonoTime now) noexcept;
         void markEstablished(MonoTime now) noexcept;
-        void fail(Error e, MonoTime now) noexcept;
-        void close(Error e, MonoTime now) noexcept;
         void wipeKeys() noexcept;
         void onAuthenticated(MonoTime now) noexcept;
 

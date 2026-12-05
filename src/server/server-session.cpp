@@ -47,5 +47,23 @@ namespace Burrow::Server {
         // Server does not send anything on its own.
         return Session::BaseSession::Action::None; 
     }
-    
+    HelloVerdict ServerSession::checkBeforeDecrypt(WallTime wall, std::chrono::milliseconds cooldown) const noexcept {
+        if (wall >= expireAt_)    return HelloVerdict::Expired;
+        if (inHelloCooldown(cooldown)) return HelloVerdict::Cooldown;
+        return HelloVerdict::Accept;
+    }
+
+    HelloVerdict ServerSession::checkAfterDecrypt(TimestampMs timestamp, std::chrono::milliseconds maxSkew) const noexcept {
+        if (!isTimestampFresh(timestamp, maxSkew)) return HelloVerdict::Skew;
+        if (timestamp <= lastHelloMs_)  return HelloVerdict::Replay;
+        return HelloVerdict::Accept;
+    }
+
+    void ServerSession::acceptHello(const Net::Address& from, TimestampMs timestamp, MonoTime now) noexcept {
+        reset(now);                  
+        setPeerAddress(from);
+        lastHelloMs_ = timestamp;
+        lastHelloAt_ = now;
+    }
+
 } // namespace Burrow::Server

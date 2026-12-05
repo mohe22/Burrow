@@ -2,14 +2,20 @@
 #include <burrow/core/log.hpp>
 
 namespace Burrow::Net {
-
-    Result<void> EventLoop::run() noexcept {
+    Result<void> EventLoop::initEventLoop() noexcept{
         if (ring_.valid())
             return fail(std::make_error_code(std::errc::operation_in_progress));
         auto io = IoUring::create(kRingEntries, 0);
         if (!io)
             return fail(io.error());
         ring_ = std::move(*io);
+        return {};
+    }
+
+    Result<void> EventLoop::run() noexcept {
+        if (!ring_.valid())
+            return fail(std::make_error_code(std::errc::operation_in_progress));
+        
 
         if (auto ec = armInitial())
             return fail(ec);
@@ -99,7 +105,14 @@ namespace Burrow::Net {
             return std::make_error_code(std::errc::invalid_argument);
         return pool_.release(ctx);
     }
+     std::error_code EventLoop::sendUdp(Context* ctx) noexcept {
+        return ring_.queueSendMsg(udpFd(), ctx->makeSendMsg(), ctx);
+    }
 
+    std::error_code EventLoop::writeTun(Context* ctx) noexcept {
+        const auto packet = ctx->makeTunWrite();
+        return ring_.queueWrite(tunFd(), packet.data(), packet.size(), ctx);
+    }
     EventLoop::ErrorAction EventLoop::onUdpError(const Context&, Context::Kind kind, std::error_code ec) noexcept {
         Log::debug("{} error: {}", Context::toString(kind), ec.message());
         return ErrorAction::Continue;

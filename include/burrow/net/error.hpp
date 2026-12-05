@@ -30,7 +30,15 @@ namespace Burrow::Net {
         OpenFailed,
         SocketFailed,
         IoctlFailed,
-        PermissionDenied
+        PermissionDenied,
+      
+
+        // UDP socket
+        UdpSocketFailed,
+        BindFailed,
+        AddressInUse,
+        ConnectFailed,
+        SocketNotOpen
     };
 
     constexpr std::string_view toString(Error e) noexcept {
@@ -70,6 +78,16 @@ namespace Burrow::Net {
 
             case Error::PermissionDenied:
                 return "Permission denied; CAP_NET_ADMIN is required";
+            case Error::UdpSocketFailed:
+                return "Failed to create UDP socket";
+            case Error::BindFailed:
+                return "Failed to bind UDP socket";
+            case Error::AddressInUse:
+                return "Address already in use (another process is on this port)";
+            case Error::ConnectFailed:
+                return "Failed to connect UDP socket to the server";
+            case Error::SocketNotOpen:
+                return "UDP socket is not open";
         }
 
         return "Unknown Net::Error value";

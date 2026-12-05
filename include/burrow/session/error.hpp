@@ -16,7 +16,7 @@ namespace Burrow::Session {
         Expired, // peer's expireAt passed
         Revoked,// peer removed from peers.toml
         SessionTooOld, // age reached hardLimit
-
+        FaildToGenerateEphemeralKeys,
         // seal / open
         NotEstablished, // session cannot send in its current state
         PacketTooShort, // no room for header and tag
@@ -25,6 +25,7 @@ namespace Burrow::Session {
         AuthFailed, // tag did not verify
         BufferTooSmall, // no room to add header and tag
         CounterExhausted // send counter near the maximum
+
     };
 
     constexpr std::string_view toString(Error e) noexcept {
@@ -43,6 +44,7 @@ namespace Burrow::Session {
         case Error::AuthFailed:       return "authentication failed";
         case Error::BufferTooSmall:   return "buffer too small";
         case Error::CounterExhausted: return "send counter exhausted";
+        case Error::FaildToGenerateEphemeralKeys: return "FaildToGenerateEphemeralKeys";
         }
 
         return "Unknown Session::Error value";
