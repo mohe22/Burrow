@@ -1,7 +1,6 @@
 #pragma once
 
 #include <burrow/config/config.hpp>
-#include <burrow/crypto/crypto.hpp>
 #include <burrow/session/base-session.hpp>
 
 namespace Burrow::Client {

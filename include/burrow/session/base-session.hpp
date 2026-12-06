@@ -65,10 +65,11 @@ namespace Burrow::Session {
         enum class Action : std::uint8_t { None, ResendHello, SendKeepAlive, NewHandshake };
 
         // Server: one session per peer in peers.toml.
-        BaseSession(MonoTime now, std::uint32_t tunnelIp, WallTime expireAt, Id id) noexcept;
+        BaseSession(MonoTime now, std::uint32_t tunnelIp, Id id) noexcept;
+
         // Client: one session towards the server. Never expires on its own.
         BaseSession(MonoTime now, Id id, const Net::Address& peer) noexcept;
-
+        
         virtual ~BaseSession() noexcept;
 
         // Sessions hold key material: they are never copied or moved.
@@ -83,7 +84,6 @@ namespace Burrow::Session {
         [[nodiscard]] Id id() const noexcept { return id_; }
         [[nodiscard]] const Net::Address& peerAddress() const noexcept { return peerAddress_; }
         [[nodiscard]] std::uint32_t tunnelIp() const noexcept { return tunnelIp_; }
-        [[nodiscard]] WallTime expireAt() const noexcept { return expireAt_; }
         [[nodiscard]] Protocol::CipherSuite cipher() const noexcept { return chiperType_; }
         [[nodiscard]] std::uint64_t bytesSent() const noexcept { return bytesSent_; }
         [[nodiscard]] std::uint64_t bytesReceived() const noexcept { return bytesReceived_; }
@@ -98,7 +98,6 @@ namespace Burrow::Session {
         [[nodiscard]] auto sinceLastActivity(MonoTime now) const noexcept { return now - lastActivityAt_; }
         [[nodiscard]] auto sinceEnded(MonoTime now) const noexcept { return now - endedAt_; }
 
-        [[nodiscard]] Verdict checkBeforeDecrypt(WallTime wall) const noexcept;
 
         [[nodiscard]] Verdict checkAfterDecrypt(TimestampMs timestamp, WallTime wall, std::chrono::milliseconds maxSkew,const Crypto::EPK& peerEphemeralKey) const noexcept;
 
@@ -143,8 +142,6 @@ namespace Burrow::Session {
         MonoTime establishedAt_;   // when the first authenticated packet arrived
         MonoTime lastActivityAt_;  // when the last authenticated packet arrived
         MonoTime endedAt_;  // when the session was closed or failed
-        // todo:remove this from base should be only the server session.
-        WallTime expireAt_{WallTime::max()}; // from peers.toml; max() = never
         Protocol::CipherSuite chiperType_{Protocol::CipherSuite::XChaCha20Poly1305};
 
     private:

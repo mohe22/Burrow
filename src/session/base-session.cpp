@@ -15,11 +15,10 @@ namespace Burrow::Session {
     } // namespace
 
 
-    BaseSession::BaseSession(MonoTime now, std::uint32_t tunnelIp, WallTime expireAt, Id id) noexcept
-        : tunnelIp_{tunnelIp},createdAt_{now}, establishedAt_{now}, lastActivityAt_{now}, endedAt_{now},expireAt_{expireAt},id_{id} {}
-
+    BaseSession::BaseSession(MonoTime now, std::uint32_t tunnelIp, Id id) noexcept
+        : tunnelIp_{tunnelIp}, createdAt_{now}, establishedAt_{now}, lastActivityAt_{now}, endedAt_{now}, id_{id} {}
     BaseSession::BaseSession(MonoTime now, Id id, const Net::Address& peer) noexcept
-        : peerAddress_{peer}, createdAt_{now}, establishedAt_{now}, lastActivityAt_{now}, endedAt_{now}, id_{id} {}
+        : peerAddress_{peer}, createdAt_{now}, establishedAt_{now}, lastActivityAt_{now}, id_{id} {}
 
     BaseSession::~BaseSession() noexcept {
         wipeKeys();
@@ -56,11 +55,7 @@ namespace Burrow::Session {
     void BaseSession::close(Error e, MonoTime now) noexcept { end(State::Closed, e, now); }
 
 
-    Verdict BaseSession::checkBeforeDecrypt(WallTime wall) const noexcept {
-        if (wall >= expireAt_)
-            return Verdict::Expired;
-        return Verdict::Accept;
-    }
+ 
 
     Verdict BaseSession::checkAfterDecrypt(TimestampMs timestamp, WallTime wall, std::chrono::milliseconds maxSkew,const Crypto::EPK& peerEphemeralKey) const noexcept {
         const TimestampMs nowMs = toMs(wall);

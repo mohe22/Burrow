@@ -4,10 +4,7 @@
 namespace Burrow::Server {
 
     ServerSession::ServerSession(MonoTime now, std::uint32_t tunnelIp, WallTime expireAt, Session::Id id) noexcept
-        : BaseSession(now, tunnelIp, expireAt, id) {}
-
-    ServerSession::ServerSession(MonoTime now, Session::Id id, const Net::Address& peer) noexcept
-        : BaseSession(now, id, peer) {}
+        : BaseSession(now, tunnelIp, id), expireAt_{expireAt} {}
 
     ServerSession::~ServerSession() noexcept {
         close(Session::Error::None, monoNow());
@@ -17,7 +14,7 @@ namespace Burrow::Server {
         if (isEnded())
             return Action::None;
 
-        if (wall >= expireAt_) {
+         if (expired(wall)) {
             close(Session::Error::Expired, now);
             return Action::None;
         }

@@ -138,10 +138,7 @@ namespace Burrow::Client {
         if (!header)
             return Action::Drop;
 
-        if (const auto verdict = session_.checkBeforeDecrypt(wall); verdict != Session::Verdict::Accept) {
-            Log::debug("reply dropped: {}", toString(verdict));
-            return Action::Drop;
-        }
+    
 
         const ByteSpan sealedBody = packet.subspan(Protocol::ReplyBox::HEADER_SIZE);
 
@@ -269,7 +266,8 @@ namespace Burrow::Client {
             Protocol::HelloBox::BODY_SIZE,
             hello.header.nonce,
             config_.keys().serverPublicKey,
-            config_.keys().privateKey);
+            config_.keys().privateKey
+        );
 
         if (!sealed || *sealed != kHelloSealedBody) {
             release(*ctx);
