@@ -27,7 +27,16 @@ namespace Burrow::Protocol {
         AES256GCM = 1 << 2, // 00000100
         AEGIS256  = 1 << 3  // 00001000
     };
+    [[nodiscard]] constexpr std::string_view toString(CipherSuite cipher) noexcept {
+        switch (cipher) {
+            case CipherSuite::XChaCha20Poly1305: return "XChaCha20-Poly1305";
+            case CipherSuite::ChaCha20Poly1305:  return "ChaCha20-Poly1305";
+            case CipherSuite::AES256GCM: return "AES-256-GCM";
+            case CipherSuite::AEGIS256: return "AEGIS-256";
+        }
 
+        return "Unknown";
+    }
     constexpr CipherSuite operator|(   CipherSuite lhs, CipherSuite rhs) noexcept {
        return static_cast<CipherSuite>( static_cast<std::uint8_t>(lhs) | static_cast<std::uint8_t>(rhs));
     }

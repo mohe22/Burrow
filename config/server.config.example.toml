@@ -31,7 +31,7 @@ max_skew_ms = 60000
 hard_limit_ms = 240000
 
 # Minimum gap between HELLOs from the same source and from the same peer.
-hello_cooldown_ms = 1000
+hello_cooldown_ms = 3000
 
 # After sending the Reply, wait this long for the client's first authenticated
 # packet. If it does not arrive, the pending session becomes Error.

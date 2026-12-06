@@ -58,7 +58,7 @@ namespace Burrow::Protocol {
         // Errors: BadSize.
         [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
     };
-
+    using ReplyBox = Reply<Crypto::BoxNonce>;
 }
 
 #include <burrow/protocol/reply.tpp>

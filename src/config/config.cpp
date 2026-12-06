@@ -218,24 +218,17 @@ namespace Burrow::Config {
                 return r;
             if (auto r = readTimers(t, {
                     {"timing.hello_retry_ms",        &out.helloRetry},
-                    {"timing.hello_give_up_ms",      &out.helloGiveUp},
-                    {"timing.keepalive_interval_ms", &out.keepAliveInterval},
-                    {"timing.server_dead_after_ms",  &out.serverDeadAfter},
-                    {"timing.rekey_after_ms",        &out.rekeyAfter},
-                    {"timing.reconnect_interval_ms", &out.reconnectInterval}}); !r)
+                    {"timing.keepalive_interval_ms", &out.keepAliveInterval}}); !r)
                 return r;
 
-            auto persistent = readMs(t, "timing.persistent_keepalive_ms", out.persistentKeepAlive, true);
-            if (!persistent)
-                return fail(persistent.error());
-            out.persistentKeepAlive = *persistent;
+            auto attempts = readOr<int>(t, "timing.hello_attempts", static_cast<int>(out.helloAttempts));
+            if (!attempts) return fail(attempts.error());
+            if (*attempts < 1 || *attempts > 20)
+                return bad(Error::OutOfRange, "timing.hello_attempts");
+            out.helloAttempts = static_cast<unsigned>(*attempts);
 
-            if (out.helloRetry >= out.helloGiveUp)
-                return bad(Error::OutOfRange, "timing.hello_retry_ms (must be less than hello_give_up_ms)");
-            if (out.keepAliveInterval >= out.serverDeadAfter)
-                return bad(Error::OutOfRange, "timing.keepalive_interval_ms (must be less than server_dead_after_ms)");
-            if (out.rekeyAfter >= out.hardLimit)
-                return bad(Error::OutOfRange, "timing.rekey_after_ms (must be less than hard_limit_ms)");
+            if (out.keepAliveInterval >= out.hardLimit)
+                return bad(Error::OutOfRange, "timing.keepalive_interval_ms (must be less than hard_limit_ms)");
             return {};
         }
 

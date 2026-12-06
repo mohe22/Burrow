@@ -18,6 +18,9 @@ namespace Burrow::Crypto {
                 bitmap = 0;
                 initialized = false;
             }
+            // true = counter is new (nothing is recorded)
+            [[nodiscard]] bool mayAccept(std::uint64_t id) const noexcept;
+
 
             // true  = counter is new and now recorded
             // false = duplicate, or older than the 64-packet window

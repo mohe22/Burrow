@@ -74,11 +74,12 @@ namespace Burrow::Crypto {
         Key tx{}; // Key used to encrypt outgoing traffic.
     };
 
-    using XChaCha20SessionKeys = SessionKeys<XChaCha20Key>;
-    using ChaCha20SessionKeys  = SessionKeys<ChaCha20Key>;
-    using AES256GCMSessionKeys = SessionKeys<AES256GCMKey>;
-    using AEGIS256SessionKeys  = SessionKeys<AEGIS256Key>;
-
+   
+    struct XChaCha20SessionKeys : SessionKeys<XChaCha20Key> {};
+    struct ChaCha20SessionKeys  : SessionKeys<ChaCha20Key> {};
+    struct AES256GCMSessionKeys : SessionKeys<AES256GCMKey> {};
+    struct AEGIS256SessionKeys  : SessionKeys<AEGIS256Key> {};
+    
     template<typename T>
     concept AEADKey =
         std::same_as<T, XChaCha20Key> ||

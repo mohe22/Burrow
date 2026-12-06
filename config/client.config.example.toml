@@ -24,32 +24,14 @@ level = 1
 # Allowed clock difference in a HELLO.
 max_skew_ms = 60000
 
-# A session older than this is unusable.
-# Must be greater than rekey_after_ms so the new handshake has time to finish.
+# A session older than this needs a new handshake.
 hard_limit_ms = 240000
 
-# Resend the HELLO if no Reply arrives (UDP can lose it).
-hello_retry_ms = 5000
+# Send up to hello_attempts Hellos, this far apart. No Reply after the last one: the client stops.
+hello_retry_ms = 10000
+hello_attempts = 3
 
-# Stop retrying the HELLO after this long and report an error.
-hello_give_up_ms = 30000
-
-# After sending data, if nothing authenticated comes back for this long,
-# send a KeepAlive to ask the server for proof it is alive.
-# Keep this at less than half of the server's idle_after_ms.
+# Nothing authenticated received for this long: send a KeepAlive.
+# 2x this long with no answer: the server is considered dead, new handshake.
+# Keep it under half of the server's idle_after_ms.
 keepalive_interval_ms = 25000
-
-# After sending data, if nothing authenticated comes back for this long,
-# the server is considered dead and a new HELLO is sent.
-# Must be greater than keepalive_interval_ms.
-server_dead_after_ms = 60000
-
-# Start a new handshake once the session is this old.
-rekey_after_ms = 180000
-
-# Wait this long after hello_give_up_ms before trying again.
-reconnect_interval_ms = 3000
-
-# 0 = off. Otherwise send a KeepAlive this often even with no traffic.
-# Only needed if the server must be able to reach an idle client.
-persistent_keepalive_ms = 0

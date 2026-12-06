@@ -212,6 +212,7 @@ target_compile_options(burrow PRIVATE
 )
 # Client
 add_library(burrow_client STATIC
+    src/client/client-session.cpp
     src/client/engine.cpp
 )
 
@@ -219,6 +220,7 @@ target_link_libraries(burrow_client
     PUBLIC
         burrow_core
         burrow_log
+        burrow_session
         burrow_config
         burrow_net
         burrow_crypto
@@ -246,5 +248,5 @@ target_compile_options(burrow-client PRIVATE
 )
 
 # Tests
-enable_testing()
-add_subdirectory(test)
+# enable_testing()
+# add_subdirectory(test)

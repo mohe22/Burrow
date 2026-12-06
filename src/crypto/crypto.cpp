@@ -2,6 +2,39 @@
 #include <burrow/crypto/crypto.hpp>
 
 namespace Burrow::Crypto {
+    namespace {
+        enum class Role { Client, Server };
+
+        template <AEADKey Key, typename Keys>
+        Result<AnySessionKeys> deriveFor(Role role, const EKeyPair& own, const EPK& peerEpk) noexcept {
+            auto derived = role == Role::Client ? deriveClientSessionKeys<Key>(own, peerEpk) : deriveServerSessionKeys<Key>(own, peerEpk);
+            if (!derived)
+                return fail(derived.error());
+
+            Result<AnySessionKeys> result{std::in_place, std::in_place_type<Keys>, *derived};
+            clearBuffer(derived->rx.data(), derived->rx.size());  
+            clearBuffer(derived->tx.data(), derived->tx.size());
+            return result;
+        }
+
+        Result<AnySessionKeys> deriveKeys(Role role, Protocol::CipherSuite cipher, const EKeyPair& own, const EPK& peerEpk) noexcept {
+            switch (cipher) {
+                case Protocol::CipherSuite::AEGIS256:  return deriveFor<AEGIS256Key,AEGIS256SessionKeys>(role, own, peerEpk);
+                case Protocol::CipherSuite::XChaCha20Poly1305: return deriveFor<XChaCha20Key,XChaCha20SessionKeys>(role, own, peerEpk);
+                case Protocol::CipherSuite::ChaCha20Poly1305:return deriveFor<ChaCha20Key,ChaCha20SessionKeys>(role, own, peerEpk);
+                case Protocol::CipherSuite::AES256GCM: return deriveFor<AES256GCMKey,AES256GCMSessionKeys>(role, own, peerEpk);
+            }
+            return fail(Error::KeyDerivationFailed);
+        }
+    }
+
+
+    Result<AnySessionKeys> deriveServerKeys(Protocol::CipherSuite c, const EKeyPair& own, const EPK& peer) noexcept {
+        return deriveKeys(Role::Server, c, own, peer);
+    }
+    Result<AnySessionKeys> deriveClientKeys(Protocol::CipherSuite c, const EKeyPair& own, const EPK& peer) noexcept {
+        return deriveKeys(Role::Client, c, own, peer);
+    }
 
     Result<void> init() noexcept {
         if (sodium_init() < 0)
@@ -46,7 +79,7 @@ namespace Burrow::Crypto {
     void clearBuffer(void* buf, std::size_t size) noexcept {
         sodium_memzero(buf, size);
     }
-
+   
 
     // crypto_box
 

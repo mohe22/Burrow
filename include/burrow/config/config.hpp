@@ -54,15 +54,12 @@ namespace Burrow::Config {
         Ms idleAfter{60'000}; // Established -> Idle after this much silence
         Ms closeAfter{600'000};// Idle -> Closed after this much silence (peers.toml may override)
     };
+    
 
     struct ClientTimers : Timers {
-        Ms helloRetry{5'000};  // resend the HELLO if there is no Reply
-        Ms helloGiveUp{30'000};// stop retrying and report an error
-        Ms keepAliveInterval{25'000};// sent data, nothing back: ask the server for proof
-        Ms serverDeadAfter{60'000}; // sent data, nothing back: send a new HELLO
-        Ms rekeyAfter{180'000};// start a new handshake
-        Ms reconnectInterval{3'000};// wait after helloGiveUp before trying again
-        Ms persistentKeepAlive{0}; // 0 = off; otherwise a KeepAlive this often, even when idle
+        Ms helloRetry{10'000};          // wait between Hellos
+        unsigned helloAttempts{3};     // Hellos to send before giving up
+        Ms keepAliveInterval{25'000};  // silent this long: send a KeepAlive
     };
 
     struct Limits {

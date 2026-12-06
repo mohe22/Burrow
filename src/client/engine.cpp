@@ -1,34 +1,58 @@
 #include <burrow/client/engine.hpp>
+#include <burrow/core/defer.hpp>
 #include <burrow/core/log.hpp>
-
-#include <burrow/protocol/packet-type.hpp>
-#include <burrow/protocol/hello.hpp>
 #include <burrow/crypto/crypto.hpp>
+#include <burrow/protocol/hello.hpp>
+#include <burrow/protocol/reply.hpp>
 
+#include <arpa/inet.h>
+
+#include <bit>
+#include <cerrno>
 
 namespace Burrow::Client {
 
     namespace {
-        std::error_code lastError() noexcept {
-            return {errno, std::system_category()};
+
+        // Ciphers this client is willing to use. The server picks one of them.
+        constexpr Protocol::CipherSuite kOfferedCiphers =
+            Protocol::CipherSuite::XChaCha20Poly1305 | Protocol::CipherSuite::AEGIS256;
+
+        constexpr std::size_t kHelloSealedBody = Protocol::HelloBox::BODY_SIZE + Crypto::BOX_MAC_LEN;
+        constexpr std::size_t kHelloPacketSize = Protocol::HelloBox::HEADER_SIZE + kHelloSealedBody;
+
+        constexpr std::size_t kReplySealedBody = Protocol::ReplyBox::BODY_SIZE + Crypto::BOX_MAC_LEN;
+        constexpr std::size_t kReplySealedSize = Protocol::ReplyBox::HEADER_SIZE + kReplySealedBody;
+
+        // The server must answer with exactly ONE cipher, and one we offered.
+        [[nodiscard]] bool isValidChoice(Protocol::CipherSuite chosen) noexcept {
+            const auto bits = static_cast<std::uint8_t>(chosen);
+            return std::has_single_bit(bits) && Protocol::isSupport(kOfferedCiphers, chosen);
         }
-       bool isRecoverable(std::error_code ec) noexcept {
+
+        // True if the error is temporary or affects only one packet, so the loop can keep going.
+        [[nodiscard]] bool isRecoverable(std::error_code ec) noexcept {
+            if (ec.category() != std::system_category() && ec.category() != std::generic_category())
+                return false;
             switch (ec.value()) {
-                case EAGAIN:        // buffer full or no data yet, try again later
-                case EINTR:         // interrupted by a signal, nothing broken
+                case EAGAIN:        // buffer full or no data yet
+                case EINTR:         // interrupted by a signal
                 case ENOBUFS:       // kernel out of buffer space for now
                 case ENOMEM:        // temporary memory pressure
                 case ECONNREFUSED:  // server not listening yet, keep retrying the Hello
-                case EHOSTUNREACH:  // server's host can't be reached right now
+                case EHOSTUNREACH:  // server's host unreachable right now
                 case ENETUNREACH:   // route to the server is down right now
                 case EMSGSIZE:      // one packet too big, drop it
-                case ECANCELED:     // request was cancelled, e.g. during shutdown
+                case ECANCELED:     // request cancelled, e.g. during shutdown
                     return true;
-                default:            // fd or device is broken, retrying won't help
+                default:
                     return false;
             }
         }
-    }
+
+    } // namespace
+
+
     Result<std::unique_ptr<Engine>> Engine::create(const Config::Client& config) noexcept {
         const auto& iface = config.interface();
 
@@ -40,8 +64,6 @@ namespace Burrow::Client {
         if (!tun)
             return fail(tun.error());
 
-      
-
         std::unique_ptr<Engine> engine;
         try {
             engine.reset(new Engine(config, std::move(*tun), std::move(*udp)));
@@ -49,60 +71,229 @@ namespace Burrow::Client {
             return fail(std::make_error_code(std::errc::not_enough_memory));
         }
 
-      
-
-        auto r = engine->initEventLoop();
-        if (!r)
+        if (auto r = engine->initEventLoop(); !r)
             return fail(r.error());
+
         return engine;
     }
 
-    Result<void> Engine::run() noexcept {
-        Log::info("Starting client");
+    Engine::Engine(const Config::Client& config, Net::Interface tun, Net::UdpSocket udp)
+        : config_{config}, tun_{std::move(tun)}, udp_{std::move(udp)},
+          session_{monoNow(), config.server(), config.timers()} {}
 
-        Log::info("Sending Hello");
+    Result<void> Engine::run() noexcept {
+        Log::info("starting client");
         sendHello();
 
-        Log::info("Starting event loop");
         auto result = EventLoop::run();
-
-        if (!result) 
+        if (!result)
             Log::error("event loop failed: {}", result.error().message());
-
-        return {};
+        return result;
     }
-    
-
-    Engine::Engine(const Config::Client& config, Net::Interface tun, Net::UdpSocket udp)
-        : config_{config},tun_{std::move(tun)},udp_{std::move(udp)} {}
 
 
-    Result<Engine::Action> Engine::onUdpPacket(Net::Context* context, std::size_t length) noexcept {
-        const auto& addr = context->address();
-        const auto buffer = context->payload();
-        const auto type = static_cast<Protocol::PacketType>(buffer.data()[0]);
-        switch (type){
-            case Protocol::PacketType::Data:
-                Log::info("data");
-                break;
-            case Protocol::PacketType::Hello:
-                Log::info("should not get this as client");
-                break;
+    Result<Engine::Action> Engine::onUdpPacket(Net::Context* ctx, std::size_t) noexcept {
+        const ConstByteSpan packet = ctx->payload();
+        if (packet.empty())
+            return Action::Drop;
+
+        const auto type = Protocol::packetTypeFrom(packet.front());
+        if (!type) {
+            Log::trace("dropped packet with unknown type 0x{:02x}", packet.front());
+            return Action::Drop;
+        }
+
+        switch (*type) {
             case Protocol::PacketType::Reply:
-                Log::info("got reply");
-                break;
-            case Protocol::PacketType::Error:   
-                Log::info("got error from server");
-                break;
-            default:
-                break;
+                return handleReply(ctx);
+
+            case Protocol::PacketType::Data:
+                return Action::Drop;
+
+            case Protocol::PacketType::Hello:  
+            case Protocol::PacketType::Error:
+                return Action::Drop;
         }
         return Action::Drop;
+    }
+
+
+    Engine::Action Engine::handleReply(Net::Context* ctx) noexcept {
+        const ByteSpan packet = ctx->payload();
+        const MonoTime now = monoNow();
+        const WallTime wall = wallNow();
+
+
+        if (!session_.handshakeInFlight()) {
+            Log::debug("reply dropped: no handshake in flight");
+            return Action::Drop;
+        }
+
+        if (packet.size() != kReplySealedSize) {
+            Log::debug("reply dropped: wrong size {} (want {})", packet.size(), kReplySealedSize);
+            return Action::Drop;
+        }
+
+        const auto header = Protocol::ReplyBox::peek(packet);
+        if (!header)
+            return Action::Drop;
+
+        if (const auto verdict = session_.checkBeforeDecrypt(wall); verdict != Session::Verdict::Accept) {
+            Log::debug("reply dropped: {}", toString(verdict));
+            return Action::Drop;
+        }
+
+        const ByteSpan sealedBody = packet.subspan(Protocol::ReplyBox::HEADER_SIZE);
+
+        const auto opened = Crypto::cryptoBoxOpenEasyInPlace(
+            sealedBody, header->nonce, config_.keys().serverPublicKey, config_.keys().privateKey);
+
+        if (!opened) {
+            Log::debug("reply dropped: authentication failed");
+            return Action::Drop;
+        }
+
+
+        if (*opened != Protocol::ReplyBox::BODY_SIZE) {
+            Log::warn("reply dropped: body is {} bytes (want {})", *opened, Protocol::ReplyBox::BODY_SIZE);
+            return Action::Drop;
+        }
+
+        const auto reply = Protocol::ReplyBox::deserialize(sealedBody.first(*opened));
+        if (!reply) {
+            Log::warn("reply dropped: bad body: {}", reply.error().message());
+            return Action::Drop;
+        }
+
+        if (const auto verdict = session_.checkAfterDecrypt(
+                reply->timestamp, wall, config_.timers().maxSkew, reply->serverEphemeralPublicKey);
+            verdict != Session::Verdict::Accept) {
+            Log::warn("reply dropped: {}", toString(verdict));
+            return Action::Drop;
+        }
+
+        if (!isValidChoice(reply->chosenCipher)) {
+            Log::warn("reply dropped: server chose a cipher we did not offer (0x{:02x})", static_cast<unsigned>(reply->chosenCipher));
+            return Action::Drop;
+        }
+
+        if (reply->sessionId == 0 || reply->ip == 0 || reply->prefix == 0 || reply->prefix > 32) {
+            Log::warn("reply dropped: invalid assignment (id {}, prefix {})", reply->sessionId, reply->prefix);
+            return Action::Drop;
+        }
+
+
+        auto keys = Crypto::deriveClientKeys(reply->chosenCipher, session_.ephemeral(), reply->serverEphemeralPublicKey);
+        if (!keys) {
+            Log::warn("reply dropped: key derivation failed: {}", keys.error().message());
+            return Action::Drop;
+        }
+        const Defer keysGuard{[&]() noexcept { Crypto::clearKeys(*keys); }};
+
+
+        session_.completeHandshake(
+            config_.server(),
+            reply->timestamp,
+            {reply->sessionId, reply->ip, reply->prefix},
+            std::move(*keys),
+            reply->chosenCipher,
+            now
+        );
+
+        Log::info("handshake complete: session {}, cipher {}, tunnel prefix /{}",
+                  session_.id(), Protocol::toString(reply->chosenCipher), session_.prefix());
+
+        applyTunnelAddress();
+        return Action::Drop;   // nothing to send back
+    }
+
+    void Engine::applyTunnelAddress() noexcept {
+        const std::uint32_t ip = session_.tunnelIp();
+        if (ip == configuredIp_)
+            return;
+
+        in_addr addr{};
+        addr.s_addr = htonl(ip);
+
+        char text[INET_ADDRSTRLEN]{};
+        if (!inet_ntop(AF_INET, &addr, text, sizeof(text))) {
+            Log::error("cannot format assigned tunnel address");
+            return;
+        }
+
+        if (auto ec = tun_.configure(config_.interface().mtu, text, session_.prefix()); ec) {
+            Log::error("cannot configure {} with {}/{}: {}", tun_.name(), text, session_.prefix(), ec.message());
+            return;
+        }
+
+        configuredIp_ = ip;
+        Log::info("{} is up with {}/{}", tun_.name(), text, session_.prefix());
+    }
+
+  
+    void Engine::sendHello() noexcept {
+        if (!session_.handshakeInFlight()) {
+            auto eph = Crypto::generateEphemeralKeyPair();
+            if (!eph) {
+                Log::error("ephemeral key generation failed: {}", eph.error().message());
+                return;
+            }
+            const Defer wipe{[&]() noexcept { Crypto::clearBuffer(eph->e_sk.data(), eph->e_sk.size()); }};
+            session_.beginHandshake(*eph, monoNow());
+        }
+
+        auto ctx = acquire();
+        if (!ctx) {
+            Log::warn("no context available for Hello: {}", ctx.error().message());
+            return;
+        }
+
+        Protocol::HelloBox hello{};
+        hello.header.clientPublicKey = config_.keys().publicKey;
+        Crypto::addRandomBytes(hello.header.nonce.data(), hello.header.nonce.size());
+        hello.timestamp = wallNowMs();    
+        hello.supportedCiphers = kOfferedCiphers;
+        hello.ephemeralPublicKey = session_.ephemeral().e_pk;
+
+        const ByteSpan out = (*ctx)->buffer();
+
+        const auto written = hello.serialize(out);
+        if (!written || *written != Protocol::HelloBox::WIRE_SIZE) {
+            release(*ctx);
+            Log::error("Hello serialization failed");
+            return;
+        }
+
+        const auto sealed = Crypto::cryptoBoxEasyInPlace(
+            out.subspan(Protocol::HelloBox::HEADER_SIZE, kHelloSealedBody),
+            Protocol::HelloBox::BODY_SIZE,
+            hello.header.nonce,
+            config_.keys().serverPublicKey,
+            config_.keys().privateKey);
+
+        if (!sealed || *sealed != kHelloSealedBody) {
+            release(*ctx);
+            Log::error("Hello encryption failed");
+            return;
+        }
+
+        (*ctx)->setPacketSize(kHelloPacketSize);
+        (*ctx)->setAddress(config_.server());
+
+        // The context is consumed by sendUdp, even on failure.
+        if (auto ec = sendUdp(*ctx)) {
+            Log::warn("Hello send failed: {}", ec.message());
+            return;
+        }
+
+        session_.noteHelloSent(monoNow());
+        Log::info("Hello sent ({} bytes)", kHelloPacketSize);
     }
 
     Result<Engine::Action> Engine::onTunPacket(Net::Context*, std::size_t) noexcept {
         return Action::Drop;
     }
+
     Engine::ErrorAction Engine::onUdpError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
         if (isRecoverable(ec)) {
             Log::debug("udp {} error: {}", Net::Context::toString(kind), ec.message());
@@ -112,8 +303,7 @@ namespace Burrow::Client {
         return ErrorAction::Stop;
     }
 
-
-   Engine::ErrorAction Engine::onTunError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
+    Engine::ErrorAction Engine::onTunError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
         if (isRecoverable(ec)) {
             Log::debug("tun {} error: {}", Net::Context::toString(kind), ec.message());
             return ErrorAction::Continue;
@@ -124,110 +314,24 @@ namespace Burrow::Client {
 
     void Engine::onTick() noexcept {
         const auto now = monoNow();
-        const auto wall = wallNow();
+        const auto action = session_.tick(now, wallNow());
 
-        
+        if (session_.isEnded()) {
+            Log::error("session ended: {}", Session::toString(session_.error()));
+            stop();
+            return;
+        }
+
+        switch (action) {
+            case ClientSession::Action::ResendHello:
+            case ClientSession::Action::NewHandshake:
+                sendHello();
+                break;
+            case ClientSession::Action::SendKeepAlive:
+                Log::debug("keep-alive due (not implemented yet)");
+                break;
+            case ClientSession::Action::None:
+                break;
+        }
     }
-
-    void Engine::sendHello() noexcept {
-        using Hello = Protocol::Hello<Crypto::BoxNonce>;
-
-        // Once acquired, the context must be released on every failure path.
-        auto ctx = acquire();
-        if (!ctx) {
-            Log::warn("no context available for Hello: {}", ctx.error().message());
-            return;
-        }
-
-        auto keys = Crypto::generateEphemeralKeyPair();
-        if (!keys) {
-            release(*ctx);
-            Log::error("ephemeral keypair generation failed: {}", keys.error().message());
-            return;
-        }
-
-        Hello hello{};
-
-        hello.header.clientPublicKey = config_.keys().publicKey;
-        Crypto::addRandomBytes(
-            hello.header.nonce.data(),
-            hello.header.nonce.size()
-        );
-
-        hello.timestamp = wallNowMs();
-        hello.supportedCiphers =
-            Protocol::CipherSuite::XChaCha20Poly1305 |
-            Protocol::CipherSuite::AEGIS256;
-
-        hello.ephemeralPublicKey = keys->e_pk;
-
-        // Serialize the plaintext Hello.
-        auto written = hello.serialize((*ctx)->buffer());
-        if (!written) {
-            release(*ctx);
-            Log::error("Hello serialization failed: {}", written.error().message());
-            return;
-        }
-
-        constexpr auto HEADER_SIZE = Hello::HEADER_SIZE;
-        constexpr auto BODY_SIZE = Hello::BODY_SIZE;
-        constexpr auto EXPECTED_ENCRYPTED_SIZE = BODY_SIZE + Crypto::BOX_MAC_LEN;
-        constexpr auto EXPECTED_PACKET_SIZE = HEADER_SIZE + EXPECTED_ENCRYPTED_SIZE;
-
-        if (*written != HEADER_SIZE + BODY_SIZE) {
-            release(*ctx);
-            Log::error(
-                "unexpected serialized Hello size: expected {}, got {}",
-                HEADER_SIZE + BODY_SIZE,
-                *written
-            );
-            return;
-        }
-
-        // Encrypt only the body. The header remains plaintext.
-        auto body = (*ctx)->buffer().subspan(
-            HEADER_SIZE,
-            EXPECTED_ENCRYPTED_SIZE
-        );
-
-        auto encrypted = Crypto::cryptoBoxEasyInPlace(
-            body,
-            BODY_SIZE,
-            hello.header.nonce,
-            config_.keys().serverPublicKey,
-            config_.keys().privateKey
-        );
-
-        if (!encrypted) {
-            release(*ctx);
-            Log::error("Hello encryption failed: {}", encrypted.error().message());
-            return;
-        }
-
-        if (*encrypted != EXPECTED_ENCRYPTED_SIZE) {
-            release(*ctx);
-            Log::error(
-                "unexpected encrypted Hello size: expected {}, got {}",
-                EXPECTED_ENCRYPTED_SIZE,
-                *encrypted
-            );
-            return;
-        }
-
-        (*ctx)->setPacketSize(HEADER_SIZE + *encrypted);
-        (*ctx)->setAddress(config_.server());
-
-        if (auto ec = sendUdp(*ctx)) {
-            Log::warn("Hello send failed: {}", ec.message());
-            return;
-        }
-
-        Log::info("Hello sent ({} bytes)", EXPECTED_PACKET_SIZE);
-
-        // Keep keys->e_sk for the subsequent handshake.
-    }
-
-
-
-}
-
+} // namespace Burrow::Client

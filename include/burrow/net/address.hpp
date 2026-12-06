@@ -59,3 +59,16 @@ namespace Burrow::Net {
     };
 
 }
+namespace std {
+
+    template<>
+    struct hash<Burrow::Net::Address> {
+        size_t operator()(const Burrow::Net::Address& addr) const noexcept {
+            const size_t h1 = hash<uint32_t>{}(addr.ip());
+            const size_t h2 = hash<uint16_t>{}(addr.port());
+
+            return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
+        }
+    };
+
+} // namespace std

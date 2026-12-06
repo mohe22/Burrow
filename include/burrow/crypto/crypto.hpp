@@ -3,7 +3,7 @@
 
 #include <burrow/crypto/types.hpp>
 #include <burrow/crypto/error.hpp>
-
+#include <burrow/protocol/packet-type.hpp>
 namespace Burrow::Crypto {
 
     // Call once at startup, before using any cryptographic functions.
@@ -31,6 +31,12 @@ namespace Burrow::Crypto {
             nonce[i] = static_cast<Byte>(counter >> ((7 - i) * 8));
 
         return nonce;
+    }
+    inline void clearKeys(AnySessionKeys& keys) noexcept {
+        std::visit([](auto& k) noexcept {
+            clearBuffer(k.rx.data(), k.rx.size());
+            clearBuffer(k.tx.data(), k.tx.size());
+        }, keys);
     }
 
     // crypto_box (handshake, public-key encryption).
@@ -91,6 +97,8 @@ namespace Burrow::Crypto {
         return keys;
     }
 
+    Result<AnySessionKeys> deriveServerKeys(Protocol::CipherSuite c, const EKeyPair& own, const EPK& peer) noexcept;
+    Result<AnySessionKeys> deriveClientKeys(Protocol::CipherSuite c, const EKeyPair& own, const EPK& peer) noexcept;
     // XChaCha20-Poly1305 packet encryption/decryption.
     // AD (packet header) is authenticated but not encrypted.
     // Nonces must never repeat under the same key.
