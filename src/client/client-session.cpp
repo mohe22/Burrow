@@ -35,40 +35,42 @@ namespace Burrow::Client {
     }
 
     ClientSession::Action ClientSession::tick(MonoTime now, WallTime wall) noexcept {
-        // if session closed or Error set None
+        // Session closed or failed.
         if (isEnded())
-            return Action::None;                 
-      
+            return Action::None;
 
-        // Waiting for the Reply Hellos go out every helloRetry, helloAttempts times.
+        // Waiting for the Reply. Resend Hello after helloRetry.
         if (inFlight_) {
-              // still waiting for the last Hello
-            if (now - helloSentAt_ < timers_.helloRetry)
-                return Action::None;      
+            // Still waiting for the last Hello.
+            if (!isExpired(helloSentAt_, timers_.helloRetry))
+                return Action::None;
 
-            // waited after the last one too
+            // Exhausted all Hello attempts.
             if (helloCount_ >= timers_.helloAttempts) {
                 wipePending();
                 inFlight_ = false;
                 fail(Session::Error::HelloGiveUp, now);
                 return Action::None;
             }
+
             return Action::ResendHello;
         }
 
         if (!isEstablished())
-            return Action::None;               
+            return Action::None;
 
-        // Session too old: new handshake. The old keys keep working until the Reply arrives.
-        if (age(now) >= timers_.hardLimit)
+        // Session too old initiate a new handshake.
+        // Old keys remain valid until the Reply arrives.
+        if (elapsed(establishedAt_) >= timers_.hardLimit)
             return Action::NewHandshake;
 
-        const auto silent = sinceLastActivity(now);
-        // server looks dead
-        if (silent >= timers_.keepAliveInterval * 2)
-            return Action::NewHandshake;   
+        // Server looks dead.
+        const auto silent = elapsed(lastActivityAt_);
 
-        if (silent >= timers_.keepAliveInterval && now - lastKeepAliveAt_ >= timers_.keepAliveInterval)
+        if (silent >= timers_.keepAliveInterval * 2)
+            return Action::NewHandshake;
+
+        if (silent >= timers_.keepAliveInterval &&!isExpired(lastKeepAliveAt_, timers_.keepAliveInterval))
             return Action::SendKeepAlive;
 
         return Action::None;

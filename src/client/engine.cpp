@@ -4,6 +4,8 @@
 #include <burrow/crypto/crypto.hpp>
 #include <burrow/protocol/hello.hpp>
 #include <burrow/protocol/reply.hpp>
+#include <burrow/protocol/data.hpp>
+#include <burrow/net/ipv4.hpp>
 
 #include <arpa/inet.h>
 
@@ -16,7 +18,7 @@ namespace Burrow::Client {
 
         // Ciphers this client is willing to use. The server picks one of them.
         constexpr Protocol::CipherSuite kOfferedCiphers =
-            Protocol::CipherSuite::XChaCha20Poly1305 | Protocol::CipherSuite::AEGIS256;
+            Protocol::CipherSuite::AEGIS256;
 
         constexpr std::size_t kHelloSealedBody = Protocol::HelloBox::BODY_SIZE + Crypto::BOX_MAC_LEN;
         constexpr std::size_t kHelloPacketSize = Protocol::HelloBox::HEADER_SIZE + kHelloSealedBody;
@@ -91,6 +93,47 @@ namespace Burrow::Client {
         return result;
     }
 
+    Result<Engine::Action> Engine::onTunPacket(Net::Context* ctx,std::size_t size) noexcept {
+
+        ByteSpan buffer = ctx->buffer();
+                
+        // reserved space at the srart of the buffer for the protocol header.
+        // The IPv4 packet starts right after the reserved space.
+        ConstByteSpan ipBuffer = buffer.subspan(Protocol::Data::BODY_SIZE, size);
+        auto ipv4 = Net::parse(ipBuffer);
+        if (!ipv4)
+            return fail(ipv4.error());
+
+        if (ipv4->source != session_.tunnelIp())
+            return fail(Net::Error::SpoofedIpAddress);
+
+        auto counter = session_.nextCounter();
+        if (!counter)
+            return fail(counter.error());
+
+        Protocol::Data data {
+            .sessionId = session_.id(),
+            .counter = *counter,
+        };
+
+        auto header = data.serialize(buffer);
+        if (!header)
+            return fail(header.error());
+
+        // payload starts right after the protocol header.
+        ByteSpan payload = buffer.subspan(*header);
+
+        auto sealed = session_.sealPacket(*counter,payload,size,buffer.first(*header));
+
+        if (!sealed)
+            return fail(sealed.error());
+
+        ctx->setPacketSize(*header + *sealed);
+        ctx->setAddress(config_.server());
+
+        return Action::SendUdp;
+    }
+
 
     Result<Engine::Action> Engine::onUdpPacket(Net::Context* ctx, std::size_t) noexcept {
         const ConstByteSpan packet = ctx->payload();
@@ -107,8 +150,9 @@ namespace Burrow::Client {
             case Protocol::PacketType::Reply:
                 return handleReply(ctx);
 
-            case Protocol::PacketType::Data:
-                return Action::Drop;
+            case Protocol::PacketType::Data:{
+
+            }
 
             case Protocol::PacketType::Hello:  
             case Protocol::PacketType::Error:
@@ -116,7 +160,9 @@ namespace Burrow::Client {
         }
         return Action::Drop;
     }
-
+    void Engine::onUdpSendComplete(const Net::Context& , size_t sent) noexcept {
+        Log::info("send done with no error send {} bytes",sent);
+    }
 
     Engine::Action Engine::handleReply(Net::Context* ctx) noexcept {
         const ByteSpan packet = ctx->payload();
@@ -138,12 +184,9 @@ namespace Burrow::Client {
         if (!header)
             return Action::Drop;
 
-    
-
         const ByteSpan sealedBody = packet.subspan(Protocol::ReplyBox::HEADER_SIZE);
 
-        const auto opened = Crypto::cryptoBoxOpenEasyInPlace(
-            sealedBody, header->nonce, config_.keys().serverPublicKey, config_.keys().privateKey);
+        const auto opened = Crypto::cryptoBoxOpenEasyInPlace(sealedBody, header->nonce, config_.keys().serverPublicKey, config_.keys().privateKey);
 
         if (!opened) {
             Log::debug("reply dropped: authentication failed");
@@ -162,8 +205,7 @@ namespace Burrow::Client {
             return Action::Drop;
         }
 
-        if (const auto verdict = session_.checkAfterDecrypt(
-                reply->timestamp, wall, config_.timers().maxSkew, reply->serverEphemeralPublicKey);
+        if (const auto verdict = session_.checkAfterDecrypt(reply->timestamp, config_.timers().maxSkew, reply->serverEphemeralPublicKey);
             verdict != Session::Verdict::Accept) {
             Log::warn("reply dropped: {}", toString(verdict));
             return Action::Drop;
@@ -174,6 +216,7 @@ namespace Burrow::Client {
             return Action::Drop;
         }
 
+        // Simple checks improve them later.
         if (reply->sessionId == 0 || reply->ip == 0 || reply->prefix == 0 || reply->prefix > 32) {
             Log::warn("reply dropped: invalid assignment (id {}, prefix {})", reply->sessionId, reply->prefix);
             return Action::Drop;
@@ -186,6 +229,7 @@ namespace Burrow::Client {
             return Action::Drop;
         }
         const Defer keysGuard{[&]() noexcept { Crypto::clearKeys(*keys); }};
+
 
 
         session_.completeHandshake(
@@ -286,10 +330,6 @@ namespace Burrow::Client {
 
         session_.noteHelloSent(monoNow());
         Log::info("Hello sent ({} bytes)", kHelloPacketSize);
-    }
-
-    Result<Engine::Action> Engine::onTunPacket(Net::Context*, std::size_t) noexcept {
-        return Action::Drop;
     }
 
     Engine::ErrorAction Engine::onUdpError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {

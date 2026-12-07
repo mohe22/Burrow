@@ -31,15 +31,14 @@ namespace Burrow::Server {
                 last_ = now;
                 started_ = true;
             }
-            // 10:0:5 - 10:0:1 = 4 
-            const std::chrono::duration<double> elapsed = now - last_;
+            const std::chrono::duration<double> elp = elapsed(last_);
             last_ = now; 
             // T = min(C, T + (Δt × R))
             // T = Current number of available tokens.
             // C = Maximum bucket capacity (burst_).
             // Δt = Elapsed time in seconds (now - last_).
             // R = Refill rate in tokens per second (rate_).
-            tokens_ = std::min(burst_, tokens_ + elapsed.count() * rate_);
+            tokens_ = std::min(burst_, tokens_ + elp.count() * rate_);
 
             if (tokens_ < 1.0)
                 return false;

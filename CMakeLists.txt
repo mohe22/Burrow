@@ -1,4 +1,3 @@
-
 cmake_minimum_required(VERSION 3.20)
 
 project(burrow LANGUAGES CXX)
@@ -7,6 +6,70 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "" FORCE)
+endif()
+
+# Build checks (all optional)
+#
+#   -DBURROW_WERROR=ON                       warnings become errors
+#   -DBURROW_SANITIZE=address,undefined      runtime memory / UB checks
+#   -DBURROW_SANITIZE=thread                 data races (do not mix with address)
+#   -DBURROW_CLANG_TIDY=ON                   static analysis (use clang++)
+#   -DBURROW_CPPCHECK=ON                     static analysis
+option(BURROW_WERROR     "Treat warnings as errors" OFF)
+option(BURROW_CLANG_TIDY "Run clang-tidy while compiling" OFF)
+option(BURROW_CPPCHECK   "Run cppcheck while compiling" OFF)
+set(BURROW_SANITIZE "" CACHE STRING "Sanitizers, e.g. address,undefined or thread")
+
+add_library(burrow_options INTERFACE)
+
+target_compile_options(burrow_options INTERFACE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wshadow
+    -Wnon-virtual-dtor
+    -Woverloaded-virtual
+    -Wold-style-cast
+    -Wcast-align
+    -Wnull-dereference
+    -Wdouble-promotion
+    -Wformat=2
+    -Wimplicit-fallthrough
+    -Wunused
+    -Wmissing-field-initializers
+    -fstack-protector-strong
+    -fno-omit-frame-pointer
+)
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(burrow_options INTERFACE
+        -Wduplicated-cond
+        -Wduplicated-branches
+        -Wlogical-op
+    )
+endif()
+
+# Release-like builds: fortified libc calls. Debug builds: bounds checks
+# on std::array / std::span / std::vector.
+target_compile_options(burrow_options INTERFACE
+    $<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE>
+    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+)
+target_compile_definitions(burrow_options INTERFACE
+    $<$<CONFIG:Debug>:_GLIBCXX_ASSERTIONS>
+)
+
+if(BURROW_WERROR)
+    target_compile_options(burrow_options INTERFACE -Werror)
+endif()
+
+if(BURROW_SANITIZE)
+    target_compile_options(burrow_options INTERFACE -fsanitize=${BURROW_SANITIZE} -g -O1)
+    target_link_options(burrow_options INTERFACE -fsanitize=${BURROW_SANITIZE})
+endif()
 
 # Dependencies
 find_package(PkgConfig REQUIRED)
@@ -29,9 +92,11 @@ find_library(BURROW_SODIUM_LIBRARY
 
 add_library(Sodium::Sodium UNKNOWN IMPORTED GLOBAL)
 
+# SYSTEM include: warnings from sodium's own headers are not reported.
 set_target_properties(Sodium::Sodium PROPERTIES
     IMPORTED_LOCATION "${BURROW_SODIUM_LIBRARY}"
     INTERFACE_INCLUDE_DIRECTORIES "${BURROW_SODIUM_INCLUDE_DIR}"
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${BURROW_SODIUM_INCLUDE_DIR}"
 )
 
 # spdlog
@@ -53,7 +118,12 @@ if(NOT spdlog_FOUND)
     endif()
 endif()
 
-# Core
+# TOML++
+add_subdirectory(lib/tomlplusplus)
+
+# Libraries
+
+# Core (headers only)
 add_library(burrow_core INTERFACE)
 
 target_include_directories(burrow_core INTERFACE
@@ -71,11 +141,6 @@ target_link_libraries(burrow_log
         spdlog::spdlog
 )
 
-target_compile_options(burrow_log PRIVATE
-    -Wall
-    -Wextra
-)
-
 # Crypto
 add_library(burrow_crypto STATIC
     src/crypto/crypto.cpp
@@ -89,11 +154,6 @@ target_link_libraries(burrow_crypto
         Sodium::Sodium
 )
 
-target_compile_options(burrow_crypto PRIVATE
-    -Wall
-    -Wextra
-)
-
 # Protocol
 add_library(burrow_protocol STATIC
     src/protocol/data.cpp
@@ -105,11 +165,6 @@ target_link_libraries(burrow_protocol
         burrow_crypto
 )
 
-target_compile_options(burrow_protocol PRIVATE
-    -Wall
-    -Wextra
-)
-
 # Networking
 add_library(burrow_net STATIC
     src/net/address.cpp
@@ -117,6 +172,8 @@ add_library(burrow_net STATIC
     src/net/event-loop.cpp
     src/net/interface.cpp
     src/net/udp-socket.cpp
+    src/net/ipv4.cpp
+
 )
 
 target_link_libraries(burrow_net
@@ -127,12 +184,7 @@ target_link_libraries(burrow_net
         PkgConfig::URING
 )
 
-target_compile_options(burrow_net PRIVATE
-    -Wall
-    -Wextra
-)
-
-# Session
+# Session (shared by server and client)
 add_library(burrow_session STATIC
     src/session/base-session.cpp
 )
@@ -144,14 +196,6 @@ target_link_libraries(burrow_session
         burrow_crypto
         burrow_net
 )
-
-target_compile_options(burrow_session PRIVATE
-    -Wall
-    -Wextra
-)
-
-# TOML++
-add_subdirectory(lib/tomlplusplus)
 
 # Configuration
 add_library(burrow_config STATIC
@@ -165,11 +209,6 @@ target_link_libraries(burrow_config
         burrow_net
         burrow_crypto
         tomlplusplus::tomlplusplus
-)
-
-target_compile_options(burrow_config PRIVATE
-    -Wall
-    -Wextra
 )
 
 # Server
@@ -190,26 +229,6 @@ target_link_libraries(burrow_server
         burrow_protocol
 )
 
-target_compile_options(burrow_server PRIVATE
-    -Wall
-    -Wextra
-)
-
-# Executable
-add_executable(burrow
-    src/core/main.cpp
-)
-
-target_link_libraries(burrow
-    PRIVATE
-        burrow_server
-        burrow_protocol
-)
-
-target_compile_options(burrow PRIVATE
-    -Wall
-    -Wextra
-)
 # Client
 add_library(burrow_client STATIC
     src/client/client-session.cpp
@@ -227,12 +246,20 @@ target_link_libraries(burrow_client
         burrow_protocol
 )
 
-target_compile_options(burrow_client PRIVATE
-    -Wall
-    -Wextra
+# Executables
+
+# Server
+add_executable(burrow
+    src/core/main.cpp
 )
 
-# Client Executable
+target_link_libraries(burrow
+    PRIVATE
+        burrow_server
+        burrow_protocol
+)
+
+# Client
 add_executable(burrow-client
     src/client/main.cpp
 )
@@ -242,11 +269,34 @@ target_link_libraries(burrow-client
         burrow_client
 )
 
-target_compile_options(burrow-client PRIVATE
-    -Wall
-    -Wextra
+# Apply the checks to every Burrow target (not to third-party code)
+set(BURROW_TARGETS
+    burrow_log
+    burrow_crypto
+    burrow_protocol
+    burrow_net
+    burrow_session
+    burrow_config
+    burrow_server
+    burrow_client
+    burrow
+    burrow-client
 )
 
-# Tests
+foreach(target IN LISTS BURROW_TARGETS)
+    target_link_libraries(${target} PRIVATE burrow_options)
+
+    if(BURROW_CLANG_TIDY)
+        set_target_properties(${target} PROPERTIES
+            CXX_CLANG_TIDY "clang-tidy;--quiet")
+    endif()
+
+    if(BURROW_CPPCHECK)
+        set_target_properties(${target} PROPERTIES
+            CXX_CPPCHECK "cppcheck;--enable=warning,performance,portability;--inline-suppr;--suppress=missingIncludeSystem;--quiet")
+    endif()
+endforeach()
+
+# Tests (disabled for now)
 # enable_testing()
 # add_subdirectory(test)

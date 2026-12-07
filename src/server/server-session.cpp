@@ -21,7 +21,7 @@ namespace Burrow::Server {
 
         const auto& timers = Config::Server::instance().timers();
 
-        if (isEstablished() && age(now) >= timers.hardLimit) {
+        if (isEstablished() && age() >= timers.hardLimit) {
             close(Session::Error::SessionTooOld, now);
             return Action::None;
         }
@@ -33,17 +33,17 @@ namespace Burrow::Server {
 
             case Session::State::AwaitingData:
                 // Reply sent, but the client never confirmed with a Data packet.
-                if (sinceCreated(now) >= timers.confirmTimeout)
+                if (sinceCreated() >= timers.confirmTimeout)
                     fail(Session::Error::ConfirmTimeout, now);
                 break;
 
             case Session::State::Established:
-                if (sinceLastActivity(now) >= timers.idleAfter)
+                if (sinceLastActivity() >= timers.idleAfter)
                     state_ = Session::State::Idle;
                 break;
 
             case Session::State::Idle:
-                if (sinceLastActivity(now) >= timers.closeAfter)
+                if (sinceLastActivity() >= timers.closeAfter)
                     close(Session::Error::IdleTimeout, now);
                 break;
 

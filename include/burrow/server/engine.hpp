@@ -39,6 +39,7 @@ namespace Burrow::Server {
         int tunFd() noexcept override { return tun_.fd(); }
 
         Result<Engine::Action> handleHello(Net::Context* ctx) noexcept;
+        Result<Action> handleData(Net::Context* ctx) noexcept;
         const Config::Server& config_;
         Net::Interface tun_;
         Net::UdpSocket udp_;

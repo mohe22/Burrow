@@ -1,5 +1,6 @@
 #include <burrow/net/event-loop.hpp>
 #include <burrow/core/log.hpp>
+#include <burrow/protocol/data.hpp>
 
 namespace Burrow::Net {
     Result<void> EventLoop::initEventLoop() noexcept{
@@ -142,7 +143,10 @@ namespace Burrow::Net {
 
         switch (kind) {
             case Context::Kind::Read: {
-                const auto buffer = ctx->makeTunRead();
+                // Bytes are placed after `Protocol::Data::BODY_SIZE` this allow
+                // the onTunPacket function to write the header to the same buffer
+                // and send it right away without additional buffer or move.
+                const auto buffer = ctx->makeTunRead(Protocol::Data::BODY_SIZE);
                 return ring_.queueRead(tunFd(), buffer.data(), buffer.size(), ctx);
             }
             case Context::Kind::Send:

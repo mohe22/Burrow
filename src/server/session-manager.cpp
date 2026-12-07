@@ -65,6 +65,7 @@ namespace Burrow::Server {
             auto owned = std::make_unique<ServerSession>(monoNow(), tunnelIp, expiresAt, id);
             ServerSession* session = owned.get();
             sessions_.emplace(id, Entry{std::move(owned), publicKey});
+            
             step = 1;
             publicKeys_.emplace(publicKey, session);
             step = 2;

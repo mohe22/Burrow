@@ -33,6 +33,7 @@ namespace Burrow::Client {
         Result<Action> onTunPacket(Net::Context* ctx, std::size_t size) noexcept override;
         ErrorAction onUdpError(const Net::Context& ctx, Net::Context::Kind kind, std::error_code ec) noexcept override;
         ErrorAction onTunError(const Net::Context& ctx, Net::Context::Kind kind, std::error_code ec) noexcept override;
+        void onUdpSendComplete(const Net::Context&, size_t ) noexcept override;
 
         void onTick() noexcept override;
 

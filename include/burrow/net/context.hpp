@@ -60,10 +60,14 @@ public:
         return udpMessage_.configure(buffer_.data(), packetSize_, address_);
     }
 
-    // Whole buffer: the TUN read may fill up to its capacity.
-    [[nodiscard]] ByteSpan makeTunRead() noexcept {
+   
+    // let the tunnel to write after the offset which is used 
+    // to Data::Header size to we are able to have room to write the header
+    // when send to the server
+    [[nodiscard]] ByteSpan makeTunRead(size_t offset) noexcept {
         kind_ = Kind::Read;
-        return buffer();
+        size_t off = std::min(offset , buffer_.size());
+        return {buffer_.data() + off, buffer_.size() - off};
     }
 
     // Only the bytes that hold a packet.

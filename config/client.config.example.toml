@@ -18,14 +18,14 @@ server_public_key = "88521c9d9f8e8d6b84fe19793d6249a590c8fc6146694f0d11774f43e75
 [log]
 file = "vpn-client.log"
 console = true
-level = 1
+level = 0
 
 [timing]
 # Allowed clock difference in a HELLO.
 max_skew_ms = 60000
 
 # A session older than this needs a new handshake.
-hard_limit_ms = 240000
+hard_limit_ms = 3600000
 
 # Send up to hello_attempts Hellos, this far apart. No Reply after the last one: the client stops.
 hello_retry_ms = 10000

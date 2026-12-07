@@ -38,7 +38,17 @@ namespace Burrow::Net {
         BindFailed,
         AddressInUse,
         ConnectFailed,
-        SocketNotOpen
+        SocketNotOpen,
+
+        // IPv4 packet
+        InvalidPacketSize,
+        InvalidIPVersion,
+        InvalidIPHeaderLength,
+        InvalidIPTotalLength,
+        InvalidIPTTL,
+        InvalidIPChecksum,
+        InvalidIPFragment,
+        SpoofedIpAddress
     };
 
     constexpr std::string_view toString(Error e) noexcept {
@@ -88,6 +98,22 @@ namespace Burrow::Net {
                 return "Failed to connect UDP socket to the server";
             case Error::SocketNotOpen:
                 return "UDP socket is not open";
+            case Error::InvalidPacketSize:
+                return "Invalid IPv4 packet size";
+            case Error::InvalidIPVersion:
+                return "Unsupported IP version";
+            case Error::InvalidIPHeaderLength:
+                return "Invalid IPv4 header length";
+            case Error::InvalidIPTotalLength:
+                return "Invalid IPv4 total length";
+            case Error::InvalidIPTTL:
+                return "Invalid IPv4 TTL";
+            case Error::InvalidIPChecksum:
+                return "Invalid IPv4 header checksum";
+            case Error::InvalidIPFragment:
+                return "IPv4 fragmentation is not supported";
+            case Error::SpoofedIpAddress:
+                return "Src Address is spoofed from another session";
         }
 
         return "Unknown Net::Error value";

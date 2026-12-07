@@ -1,14 +1,22 @@
 #include <burrow/server/engine.hpp>
+#include <burrow/server/error.hpp>
+
 #include <burrow/core/constants.hpp>
 #include <burrow/core/log.hpp>
 #include <burrow/core/defer.hpp>
 #include <burrow/crypto/crypto.hpp>
 #include <burrow/protocol/hello.hpp>
 #include <burrow/protocol/reply.hpp>
+#include <burrow/protocol/data.hpp>
+#include <burrow/net/ipv4.hpp>
 
 #include <array>
 #include <optional>
 #include <utility>
+
+#include <netinet/ip.h>
+#include <arpa/inet.h>
+
 
 namespace Burrow::Server {
 
@@ -42,29 +50,12 @@ namespace Burrow::Server {
             return std::nullopt;
         }
 
-        // True if the error is temporary or affects only one packet, so the loop can keep going.
-        [[nodiscard]] bool isRecoverable(std::error_code ec) noexcept {
-            if (ec.category() != std::system_category() && ec.category() != std::generic_category())
-                return false;
-            switch (ec.value()) {
-                case EAGAIN:        // buffer full or no data yet
-                case EINTR:         // interrupted by a signal
-                case ENOBUFS:       // kernel out of buffer space for now
-                case ENOMEM:        // temporary memory pressure
-                case ECONNREFUSED:  // peer not listening
-                case EHOSTUNREACH:  // peer's host unreachable right now
-                case ENETUNREACH:   // route to peer is down right now
-                case EMSGSIZE:      // one packet too big, drop it
-                case ECANCELED:     // request cancelled, e.g. during shutdown
-                    return true;
-                default:            // fd or device is broken, retrying won't help
-                    return false;
-            }
-        }
-
+       
+        
     } // namespace
+ 
 
-
+  
     Result<std::unique_ptr<Engine>> Engine::create(const Config::Server& config) noexcept {
         const auto& iface = config.interface();
 
@@ -108,24 +99,65 @@ namespace Burrow::Server {
 
         const auto type = Protocol::packetTypeFrom(packet.front());
         if (!type) {
-            Log::trace("dropped packet with unknown type 0x{:02x} from {}", packet.front(), ctx->address().toString());
+            Log::warn("dropped packet with unknown type 0x{:02x} from {}", packet.front(), ctx->address().toString());
             return Action::Drop;
         }
 
         switch (*type) {
             case Protocol::PacketType::Hello:
                 return handleHello(ctx);
-
-            case Protocol::PacketType::Data:
-                // Next step: find the session by id, then session->openPacket(...).
-                return Action::Drop;
-
+            case Protocol::PacketType::Data: 
+                return handleData(ctx);
             case Protocol::PacketType::Reply:   // only the server sends these
             case Protocol::PacketType::Error:
                 return Action::Drop;
         }
         return Action::Drop;
     }
+    Result<Engine::Action> Engine::handleData(Net::Context* ctx) noexcept {
+        const auto packet = ctx->payload();
+        if (packet.size() < Protocol::Data::BODY_SIZE) {
+            return fail(Protocol::Error::BadSize);
+        }
+
+        const auto header = packet.first(Protocol::Data::BODY_SIZE);
+        const auto data = Protocol::Data::deserialize(header);
+
+        if (!data) {
+            return fail(data.error());
+        }
+
+        auto* session = sessions_.findById(data->sessionId);
+        if (!session) {
+            return fail(Session::Error::WrongSessionId);
+        }
+
+        const auto sealed = packet.subspan(Protocol::Data::BODY_SIZE);
+
+        const auto result = session->openPacket(
+            sealed,
+            header,
+            data->counter,
+            monoNow()
+        );
+
+        if (!result) 
+            return fail(result.error());
+        
+        auto ipv4Header = Net::parse(sealed);
+        if(!ipv4Header) 
+            return fail(ipv4Header.error());
+
+        if (ipv4Header->source != session->tunnelIp())
+            return fail(Net::Error::SpoofedIpAddress);
+
+        // Reject multicast destinations.
+        if ((ipv4Header->destination & 0xF0000000u) == 0xE0000000u)
+            return fail(Net::Error::InvalidAddress);
+        
+        return Action::Drop;
+    }
+
 
 
     Result<Engine::Action> Engine::handleHello(Net::Context* ctx) noexcept {
@@ -186,7 +218,7 @@ namespace Burrow::Server {
         }
 
 
-        if (const auto verdict = session->checkAfterDecrypt(hello->timestamp, wall, timers.maxSkew, hello->ephemeralPublicKey);
+        if (const auto verdict = session->checkAfterDecrypt(hello->timestamp, timers.maxSkew, hello->ephemeralPublicKey);
             verdict != Session::Verdict::Accept) {
             Log::warn("hello for session {} from {}: {}", session->id(), from.toString(), toString(verdict));
             return Action::Drop;
@@ -213,6 +245,8 @@ namespace Burrow::Server {
             Log::warn("hello for session {}: key derivation failed", session->id());
             return Action::Drop;
         }
+
+   
         const Defer keysGuard{[&]() noexcept { Crypto::clearKeys(*keys); }};
 
 
@@ -261,21 +295,15 @@ namespace Burrow::Server {
     }
 
     Engine::ErrorAction Engine::onUdpError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
-        if (isRecoverable(ec)) {
-            Log::debug("udp {} error: {}", Net::Context::toString(kind), ec.message());
-            return ErrorAction::Continue;
-        }
-        Log::error("udp {} failed: {}, stopping engine", Net::Context::toString(kind), ec.message());
-        return ErrorAction::Stop;
+   
+        Log::error("udp {} failed: {}", Net::Context::toString(kind), ec.message());
+        return ErrorAction::Continue;
     }
 
     Engine::ErrorAction Engine::onTunError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
-        if (isRecoverable(ec)) {
-            Log::debug("tun {} error: {}", Net::Context::toString(kind), ec.message());
-            return ErrorAction::Continue;
-        }
-        Log::error("tun {} failed: {}, stopping engine", Net::Context::toString(kind), ec.message());
-        return ErrorAction::Stop;
+    
+        Log::error("tun {} failed: {}", Net::Context::toString(kind), ec.message());
+        return ErrorAction::Continue;
     }
 
     void Engine::onTick() noexcept {
@@ -285,13 +313,15 @@ namespace Burrow::Server {
         sessions_.forEach([&](ServerSession& s) {
             (void)s.tick(now, wall);
 
-            Log::debug("session [{}] | peer {} | state {} | reason: {} | sent {} B | received {} B",
+            Log::info("session [{}] | peer {} | state {} | reason: {} | sent {} B | received {} B | chiper {}",
                     s.id(),
                     s.peerAddress().toString(),
                     Session::toString(s.state()),
                     Session::toString(s.error()),
                     s.bytesSent(),
-                    s.bytesReceived());
+                    s.bytesReceived(),
+                    Protocol::toString(s.cipher())
+                );
         });
         if (const auto removed = sessions_.removeExpired(wall); removed > 0)
             Log::info("removed {} expired session(s)", removed);

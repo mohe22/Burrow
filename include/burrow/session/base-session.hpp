@@ -87,19 +87,20 @@ namespace Burrow::Session {
         [[nodiscard]] Protocol::CipherSuite cipher() const noexcept { return chiperType_; }
         [[nodiscard]] std::uint64_t bytesSent() const noexcept { return bytesSent_; }
         [[nodiscard]] std::uint64_t bytesReceived() const noexcept { return bytesReceived_; }
+        
+        [[nodiscard]] const Crypto::AnySessionKeys& keys() const noexcept { return keys_; }
 
         [[nodiscard]] bool isEstablished() const noexcept { return state_ == State::Established || state_ == State::Idle; }
         [[nodiscard]] bool isEnded() const noexcept { return state_ == State::Closed || state_ == State::Error; }
         [[nodiscard]] bool canReceive() const noexcept { return state_ == State::AwaitingData || isEstablished(); }
 
-        [[nodiscard]] auto sinceCreated(MonoTime now) const noexcept { return now - createdAt_; }
+        [[nodiscard]] auto sinceCreated() const noexcept { return elapsed(createdAt_); }
         
-        [[nodiscard]] auto age(MonoTime now) const noexcept { return now - establishedAt_; }
-        [[nodiscard]] auto sinceLastActivity(MonoTime now) const noexcept { return now - lastActivityAt_; }
-        [[nodiscard]] auto sinceEnded(MonoTime now) const noexcept { return now - endedAt_; }
+        [[nodiscard]] auto age() const noexcept {return elapsed(establishedAt_);}
+        [[nodiscard]] auto sinceLastActivity() const noexcept {return elapsed(lastActivityAt_);}
+        [[nodiscard]] auto sinceEnded() const noexcept {return elapsed(endedAt_); }
 
-
-        [[nodiscard]] Verdict checkAfterDecrypt(TimestampMs timestamp, WallTime wall, std::chrono::milliseconds maxSkew,const Crypto::EPK& peerEphemeralKey) const noexcept;
+        [[nodiscard]] Verdict checkAfterDecrypt(TimestampMs timestamp, std::chrono::milliseconds maxSkew,const Crypto::EPK& peerEphemeralKey) const noexcept;
 
      
         void acceptHandshake(const Net::Address& from, TimestampMs timestamp, MonoTime now) noexcept;
@@ -112,7 +113,7 @@ namespace Burrow::Session {
 
         //TODO: Encrypts buffer[0 .. plaintextLen) in place and appends the tag.
         // Returns the ciphertext length (plaintext + tag).
-        [[nodiscard]] Result<std::size_t> sealPacket(std::uint64_t counter, ByteSpan buffer, std::size_t plaintextLen, ConstByteSpan ad) noexcept;
+        [[nodiscard]] Result<std::size_t> sealPacket( std::uint64_t counter,ByteSpan buffer, std::size_t plaintextLen, ConstByteSpan ad) noexcept;
 
         //TODO: Before decrypt: state, size, and a read-only replay check (window untouched).
         // After decrypt:  commits the counter to the replay window, then marks activity.
