@@ -41,7 +41,7 @@ namespace Burrow::Server {
         Result<void> loadPeers(const std::string& path, const Config::ServerInterface& interface) noexcept;
 
         // Creates a session and registers it in all three indexes or in none.
-        // Errors: SessionLimitReached, DoublicatedPublickKey, DoublicatedTunnelIp, Unknown.
+        // Errors: SessionLimitReached, DuplicatePublicKey, DuplicateTunnelIp, Unknown.
         [[nodiscard]] Result<ServerSession*> createSession(const Crypto::PK& publicKey,std::uint32_t tunnelIp,WallTime expiresAt) noexcept;
 
         // Removes a session from all indexes. returns false if the ID is unknown.

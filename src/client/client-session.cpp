@@ -34,7 +34,7 @@ namespace Burrow::Client {
         lastKeepAliveAt_ = MonoTime{};
     }
 
-    ClientSession::Action ClientSession::tick(MonoTime now, WallTime wall) noexcept {
+    ClientSession::Action ClientSession::tick(MonoTime now, WallTime) noexcept {
         // Session closed or failed.
         if (isEnded())
             return Action::None;

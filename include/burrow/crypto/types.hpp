@@ -39,6 +39,7 @@ namespace Burrow::Crypto {
     constexpr std::size_t BOX_MAC_LEN = crypto_box_MACBYTES;
 
 
+
     // Long-term and ephemeral key types.
     using PK = std::array<Byte, PK_LEN>; // Long-term public key.
     using SK = std::array<Byte, SK_LEN>; // Long-term secret key.

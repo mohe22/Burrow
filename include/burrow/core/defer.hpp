@@ -19,7 +19,5 @@ namespace Burrow {
         Fn fn_;
     };
 
-    // template <typename Fn>
-    // Defer(Fn) -> Defer<Fn>;
-
+ 
 } // namespace Burrow

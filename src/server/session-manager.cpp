@@ -54,9 +54,9 @@ namespace Burrow::Server {
         if (full())
             return fail(Error::SessionLimitReached);
         if (publicKeys_.contains(publicKey))
-            return fail(Error::DoublicatedPublickKey);
+            return fail(Error::DuplicatePublicKey);
         if (tunnelIps_.contains(tunnelIp))
-            return fail(Error::DoublicatedTunnelIp);
+            return fail(Error::DuplicateTunnelIp);
 
         const SessionId id = generateId();
         uint8_t step{};
@@ -75,7 +75,7 @@ namespace Burrow::Server {
         } catch (...) {
             if (step >= 2) publicKeys_.erase(publicKey);
             if (step >= 1) sessions_.erase(id);
-            return fail(Error::Unknown);
+            return fail(Error::OutOfMemory);
         }
     }
 

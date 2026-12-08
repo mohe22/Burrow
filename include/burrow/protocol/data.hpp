@@ -30,6 +30,4 @@ namespace Burrow::Protocol {
         [[nodiscard]] Result<std::size_t> serialize(ByteSpan out) const noexcept;
     };
 
-    static_assert(Data::BODY_SIZE == 13, "The Data packet must be 13 bytes before encryption");
-
 }

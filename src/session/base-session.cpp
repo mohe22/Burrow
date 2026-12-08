@@ -125,6 +125,7 @@ namespace Burrow::Session {
             return Burrow::fail(Error::NotEstablished);
         if (sendCounter_ == std::numeric_limits<std::uint64_t>::max())
             return Burrow::fail(Error::CounterExhausted);
+        
         return sendCounter_++;
     }
 
@@ -155,7 +156,8 @@ namespace Burrow::Session {
             //  Decrypt (the buffer is wiped on failure) 
             auto opened = openWith(keys, counter, packet, ad);
             if (!opened)
-                return Burrow::fail(Error::AuthFailed);
+                return opened;
+
 
             //  After decrypt only an authentic packet may change state  
             if (!replayWindow_.check(counter))

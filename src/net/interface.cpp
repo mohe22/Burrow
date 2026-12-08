@@ -1,4 +1,5 @@
 #include <burrow/net/Interface.hpp>
+#include <burrow/core/error.hpp>
 
 #include <arpa/inet.h>
 #include <cstring>
@@ -113,7 +114,7 @@ namespace Burrow::Net {
         int fd = open("/dev/net/tun",O_RDWR | O_CLOEXEC);
 
         if (fd < 0)
-            return fail(Error::OpenFailed);
+            return fail(fromErrno()); 
 
         ifreq request{};
         // IFF_TUN:The interface carries IP packets.

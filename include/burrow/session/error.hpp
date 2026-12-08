@@ -9,42 +9,54 @@ namespace Burrow::Session {
 
     enum class Error : int {
         None = 1,
-        // session ended
-        ConfirmTimeout,   // Reply sent, first authenticated packet never arrived
-        HelloGiveUp,// client: no Reply after retrying
-        IdleTimeout,// Idle for closeAfter
-        Expired, // peer's expireAt passed
-        Revoked,// peer removed from peers.toml
-        SessionTooOld, // age reached hardLimit
-        FaildToGenerateEphemeralKeys,
-        // seal / open
-        NotEstablished, // session cannot send in its current state
-        PacketTooShort, // no room for header and tag
-        WrongSessionId, // header does not match this session
-        Replayed, // counter already seen or too old
-        AuthFailed, // tag did not verify
-        BufferTooSmall, // no room to add header and tag
-        CounterExhausted // send counter near the maximum
 
+        // session ended
+        ConfirmTimeout,     // Reply sent, first authenticated packet never arrived
+        HelloGiveUp,        // client: no Reply after all attempts
+        IdleTimeout,        // idle for closeAfter
+        Expired,            // peer's expireAt passed
+        SessionTooOld,      // age reached hardLimit
+
+        // data path
+        NotEstablished,     // session cannot send / receive in its current state
+        WrongSessionId,     // no session with this id
+        Replayed,           // counter already seen or too old
+        CounterExhausted,   // send counter near the maximum
+
+        // handshake
+        UnknownPeer,        // server: public key is not in the peer list
+        RateLimited,        // server: this peer's Hello budget is spent
+        NoHandshake,        // client: a Reply arrived but no handshake is in flight
+        ReplyMismatch,      // client: Reply does not echo the timestamp of our latest Hello
+        ClockSkew,          // handshake timestamp too far from our clock
+        HandshakeReplayed,  // handshake timestamp not newer than the last accepted one
+        BadEphemeralKey,    // all-zero ephemeral public key
+        UnsupportedCipher,  // no usable cipher (none in common, or not exactly one chosen)
+        InvalidAssignment   // client: session id / tunnel IP / prefix out of range
+        
     };
 
     constexpr std::string_view toString(Error e) noexcept {
         switch (e) {
-        case Error::None: return "None";
-        case Error::ConfirmTimeout:   return "first authenticated packet did not arrive in time";
-        case Error::HelloGiveUp:      return "no reply to hello, giving up";
-        case Error::IdleTimeout:      return "session idle for too long";
-        case Error::Expired:          return "peer has expired";
-        case Error::Revoked:          return "peer was removed";
-        case Error::SessionTooOld:    return "session reached its maximum age";
-        case Error::NotEstablished:   return "session cannot send in this state";
-        case Error::PacketTooShort:   return "packet too short";
-        case Error::WrongSessionId:   return "wrong session id";
-        case Error::Replayed:         return "replayed or too old packet";
-        case Error::AuthFailed:       return "authentication failed";
-        case Error::BufferTooSmall:   return "buffer too small";
-        case Error::CounterExhausted: return "send counter exhausted";
-        case Error::FaildToGenerateEphemeralKeys: return "FaildToGenerateEphemeralKeys";
+            case Error::None:  return "no error";
+            case Error::ConfirmTimeout:     return "client never sent its first packet after the handshake";
+            case Error::HelloGiveUp:        return "server did not answer the hello after all attempts";
+            case Error::IdleTimeout:        return "no packets received for too long, session closed";
+            case Error::Expired:     return "peer access has expired";
+            case Error::SessionTooOld:      return "session reached its maximum age, new handshake needed";
+            case Error::NotEstablished:     return "session is not established yet";
+            case Error::WrongSessionId:     return "no session with this id";
+            case Error::Replayed:           return "packet counter already seen or too old (replay)";
+            case Error::CounterExhausted:   return "packet counter exhausted, new handshake needed";
+            case Error::UnknownPeer:        return "public key is not in the peer list";
+            case Error::RateLimited:        return "too many hello packets for this peer";
+            case Error::NoHandshake:        return "reply received but no handshake is in progress";
+            case Error::ReplyMismatch:      return "reply does not answer our latest hello";
+            case Error::ClockSkew:          return "handshake timestamp is too far from our clock";
+            case Error::HandshakeReplayed:  return "handshake timestamp is not newer than the last accepted one (replay)";
+            case Error::BadEphemeralKey:    return "ephemeral public key is all zeros";
+            case Error::UnsupportedCipher:  return "no usable cipher in common";
+            case Error::InvalidAssignment:  return "reply contains an invalid session id, address or prefix";
         }
 
         return "Unknown Session::Error value";

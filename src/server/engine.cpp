@@ -1,5 +1,4 @@
 #include <burrow/server/engine.hpp>
-#include <burrow/server/error.hpp>
 
 #include <burrow/core/constants.hpp>
 #include <burrow/core/log.hpp>
@@ -9,13 +8,10 @@
 #include <burrow/protocol/reply.hpp>
 #include <burrow/protocol/data.hpp>
 #include <burrow/net/ipv4.hpp>
-
+#include <burrow/core/error-policy.hpp> 
 #include <array>
 #include <optional>
 #include <utility>
-
-#include <netinet/ip.h>
-#include <arpa/inet.h>
 
 
 namespace Burrow::Server {
@@ -49,6 +45,7 @@ namespace Burrow::Server {
             }
             return std::nullopt;
         }
+
 
        
         
@@ -95,67 +92,111 @@ namespace Burrow::Server {
     Result<Engine::Action> Engine::onUdpPacket(Net::Context* ctx, std::size_t) noexcept {
         const ConstByteSpan packet = ctx->payload();
         if (packet.empty())
-            return Action::Drop;
+            return fail(Protocol::Error::BadSize);
 
         const auto type = Protocol::packetTypeFrom(packet.front());
-        if (!type) {
-            Log::warn("dropped packet with unknown type 0x{:02x} from {}", packet.front(), ctx->address().toString());
-            return Action::Drop;
-        }
-
+        if (!type) 
+            return fail(Protocol::Error::WrongType);
+        
         switch (*type) {
-            case Protocol::PacketType::Hello:
-                return handleHello(ctx);
-            case Protocol::PacketType::Data: 
-                return handleData(ctx);
-            case Protocol::PacketType::Reply:   // only the server sends these
-            case Protocol::PacketType::Error:
-                return Action::Drop;
+            case Protocol::PacketType::Hello:return handleHello(ctx);
+            case Protocol::PacketType::Data: return handleData(ctx);
+            case Protocol::PacketType::Error:return Action::Drop;   // TODO
+            case Protocol::PacketType::Reply:return fail(Protocol::Error::WrongType);   // only the server sends these
         }
         return Action::Drop;
     }
-    Result<Engine::Action> Engine::handleData(Net::Context* ctx) noexcept {
-        const auto packet = ctx->payload();
-        if (packet.size() < Protocol::Data::BODY_SIZE) {
-            return fail(Protocol::Error::BadSize);
-        }
+    Result<Engine::Action> Engine::onTunPacket(Net::Context* ctx, std::size_t size) noexcept {
+        // The read left kDataHeaderSize bytes free in front and tag room behind.
+        // Check before the subspan below: an out-of-range subspan is undefined behavior.
+        if (size == 0)
+            return fail(Net::Error::InvalidPacketSize);
+        if (size > kMaxMtu)
+            return fail(Net::Error::PacketTooLarge);
 
-        const auto header = packet.first(Protocol::Data::BODY_SIZE);
-        const auto data = Protocol::Data::deserialize(header);
-
-        if (!data) {
-            return fail(data.error());
-        }
-
-        auto* session = sessions_.findById(data->sessionId);
-        if (!session) {
-            return fail(Session::Error::WrongSessionId);
-        }
-
-        const auto sealed = packet.subspan(Protocol::Data::BODY_SIZE);
-
-        const auto result = session->openPacket(
-            sealed,
-            header,
-            data->counter,
-            monoNow()
-        );
-
-        if (!result) 
-            return fail(result.error());
+        const ByteSpan storage = ctx->buffer();
         
-        auto ipv4Header = Net::parse(sealed);
-        if(!ipv4Header) 
-            return fail(ipv4Header.error());
+        const auto ipv4 = Net::parse(storage.subspan(kDataHeaderSize, size)); 
+        if (!ipv4)
+            return fail(ipv4.error());
 
-        if (ipv4Header->source != session->tunnelIp())
-            return fail(Net::Error::SpoofedIpAddress);
+        // The destination address decides which client gets this packet.
+        // Multicast, broadcast and unknown hosts all end here.
+        ServerSession* session = sessions_.findByTunnelIp(ipv4->destination);
+        if (!session)
+            return fail(Net::Error::UnknownDestination);
 
-        // Reject multicast destinations.
-        if ((ipv4Header->destination & 0xF0000000u) == 0xE0000000u)
-            return fail(Net::Error::InvalidAddress);
         
-        return Action::Drop;
+        const auto counter = session->nextCounter();
+        if (!counter)
+            return fail(counter.error());
+
+        const Protocol::Data data{
+            .sessionId = session->id(),
+            .counter = *counter,
+        };
+
+        const auto header = data.serialize(storage);
+        if (!header)
+            return fail(header.error());
+
+       
+        const auto sealed = session->sealPacket(*counter, storage.subspan(*header), size, storage.first(*header));
+        if (!sealed)
+            return fail(sealed.error());
+
+        ctx->setPacketSize(*header + *sealed);
+        ctx->setAddress(session->peerAddress());
+        return Action::SendUdp;
+    }
+            
+        
+        Result<Engine::Action> Engine::handleData(Net::Context* ctx) noexcept {
+            const ByteSpan packet = ctx->payload();
+
+            //  Before decrypt: no crypto spent nothing changes 
+            if (packet.size() < kMinDataPacketSize)         
+                return fail(Protocol::Error::BadSize);
+
+            const ByteSpan header = packet.first(kDataHeaderSize);
+            const auto data = Protocol::Data::deserialize(header);  
+            if (!data)
+                return fail(data.error());
+
+            ServerSession* session = sessions_.findById(data->sessionId);
+            if (!session)
+                return fail(Session::Error::WrongSessionId);
+
+            const auto plain = session->openPacket(packet.subspan(kDataHeaderSize), header, data->counter, monoNow());
+            if (!plain)
+                return fail(plain.error());
+
+
+            // follow the client if its address changed (NAT rebinding).
+            // it safe here because the tag was verified.
+            if (ctx->address() != session->peerAddress())
+                session->setPeerAddress(ctx->address());
+            // am not sure if 0 mean keepalive will do it later.
+            if (*plain == 0)
+                return Action::Drop;
+
+            if (*plain > kMaxMtu)
+                return fail(Net::Error::PacketTooLarge);
+
+            const auto ipv4 = Net::parse(packet.subspan(kDataHeaderSize, *plain));
+            if (!ipv4)
+                return fail(ipv4.error());
+
+            // A client may only send from its own tunnel address.
+            if (ipv4->source != session->tunnelIp())
+                return fail(Net::Error::SpoofedIpAddress);
+
+            // reject multicast destinations.
+            if ((ipv4->destination & 0xF0000000u) == 0xE0000000u)
+                return fail(Net::Error::InvalidAddress);
+
+            ctx->setPacketSize(*plain);
+            return Action::WriteTun;
     }
 
 
@@ -168,83 +209,51 @@ namespace Burrow::Server {
         const WallTime wall = wallNow();
 
      
-        if (packet.size() != kHelloSealedSize) {
-            Log::debug("hello from {}: wrong size {} (want {})", from.toString(), packet.size(), kHelloSealedSize);
-            return Action::Drop;
-        }
+        if (packet.size() != kHelloSealedSize) 
+            return fail(Protocol::Error::BadSize);
+            
+            
 
         const auto header = Protocol::HelloBox::peek(packet);
         if (!header)
-            return Action::Drop;
+            return fail(header.error());
 
         ServerSession* session = sessions_.findByPublicKey(header->clientPublicKey);
-        if (!session) {
-            Log::warn("hello from {}: unknown public key", from.toString());
-            return Action::Drop;
-        }
-      
-        if (const auto verdict = session->checkBeforeDecrypt(wall);
-            verdict != Session::Verdict::Accept) {
-            Log::warn("hello for session {} from {}: {}", session->id(), from.toString(), toString(verdict));
-            return Action::Drop;
-        }
-        if (!session->allowHello(now)) {
-            Log::warn("hello for session {}: peer budget spent", session->id());
-            return Action::Drop;
-        }
-     
-
-
+        if (!session) 
+            return fail(Session::Error::UnknownPeer);
+        if (const auto verdict = session->checkBeforeDecrypt(wall); verdict != Session::Verdict::Accept) 
+            return fail(Session::toError(verdict));
+        
+        if (!session->allowHello(now)) 
+            return fail(Session::Error::RateLimited);
         const ByteSpan sealedBody = packet.subspan(Protocol::HelloBox::HEADER_SIZE);
 
         const auto opened = Crypto::cryptoBoxOpenEasyInPlace(sealedBody, header->nonce, header->clientPublicKey, config_.keys().privateKey);
 
-        if (!opened) {
-            Log::warn("hello for session {} from {}: authentication failed", session->id(), from.toString());
-            return Action::Drop;
-        }
+        if (!opened) return fail(opened.error());
 
   
 
-        if (*opened != Protocol::HelloBox::BODY_SIZE) {
-            Log::warn("hello for session {}: body is {} bytes (want {})", session->id(), *opened, Protocol::HelloBox::BODY_SIZE);
-            return Action::Drop;
-        }
+        if (*opened != Protocol::HelloBox::BODY_SIZE) return fail(Protocol::Error::BadSize);
 
         const auto hello = Protocol::HelloBox::deserialize(sealedBody.first(*opened));
-        if (!hello) {
-            Log::warn("hello for session {}: bad body: {}", session->id(), hello.error().message());
-            return Action::Drop;
-        }
-
+        if (!hello) return fail(hello.error());
 
         if (const auto verdict = session->checkAfterDecrypt(hello->timestamp, timers.maxSkew, hello->ephemeralPublicKey);
-            verdict != Session::Verdict::Accept) {
-            Log::warn("hello for session {} from {}: {}", session->id(), from.toString(), toString(verdict));
-            return Action::Drop;
-        }
+            verdict != Session::Verdict::Accept) return fail(Session::toError(verdict));
 
         const auto cipher = pickCipher(hello->supportedCiphers);
-        if (!cipher) {
-            Log::warn("hello for session {}: no cipher in common (offered 0x{:02x})",session->id(), static_cast<unsigned>(hello->supportedCiphers));
-            return Action::Drop;
-        }
+        if (!cipher) return fail(Session::Error::UnsupportedCipher);
 
 
         auto ephemeral = Crypto::generateEphemeralKeyPair();
-        if (!ephemeral) {
-            Log::warn("hello for session {}: ephemeral key generation failed: {}", session->id(), ephemeral.error().message());
-            return Action::Drop;
-        }
+        if (!ephemeral) return fail(ephemeral.error());
         const Defer ephemeralGuard{[&]() noexcept {
             Crypto::clearBuffer(ephemeral->e_sk.data(), ephemeral->e_sk.size());
         }};
 
         auto keys = Crypto::deriveServerKeys(*cipher, *ephemeral, hello->ephemeralPublicKey);
-        if (!keys) {
-            Log::warn("hello for session {}: key derivation failed", session->id());
-            return Action::Drop;
-        }
+        if (!keys) return fail(keys.error());
 
    
         const Defer keysGuard{[&]() noexcept { Crypto::clearKeys(*keys); }};
@@ -256,28 +265,24 @@ namespace Burrow::Server {
         reply.sessionId = session->id();
         reply.ip = session->tunnelIp();
         reply.prefix = 32;
-        reply.timestamp = wallNowMs();
+        reply.timestamp = hello->timestamp;
         reply.chosenCipher = *cipher;
 
         const ByteSpan out = ctx->buffer();
 
         const auto written = reply.serialize(out);
-        if (!written || *written != Protocol::ReplyBox::WIRE_SIZE) {
-            Log::warn("reply for session {}: serialization failed", session->id());
-            return Action::Drop;
-        }
+       	if (!written) return fail(written.error());
+         if (*written != Protocol::ReplyBox::WIRE_SIZE) return fail(Protocol::Error::BadSize);
 
         const auto sealed = Crypto::cryptoBoxEasyInPlace(
             out.subspan(Protocol::ReplyBox::HEADER_SIZE, kReplySealedBody),
             Protocol::ReplyBox::BODY_SIZE,
             reply.header.nonce,
             header->clientPublicKey,
-            config_.keys().privateKey);
-
-        if (!sealed || *sealed != kReplySealedBody) {
-            Log::error("reply for session {}: encryption failed", session->id());
-            return Action::Drop;
-        }
+            config_.keys().privateKey
+        );
+        if (!sealed) return fail(sealed.error()); 
+        if (*sealed != kReplySealedBody) return fail(Protocol::Error::BadSize);
 
 
         session->acceptHandshake(from, hello->timestamp, now);
@@ -290,19 +295,27 @@ namespace Burrow::Server {
     }
 
    
-    Result<Engine::Action> Engine::onTunPacket(Net::Context*, std::size_t) noexcept {
-        return Action::Drop;
-    }
+ 
 
-    Engine::ErrorAction Engine::onUdpError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
-   
-        Log::error("udp {} failed: {}", Net::Context::toString(kind), ec.message());
+    Engine::ErrorAction Engine::onUdpError(const Net::Context& ctx, Net::Context::Kind kind, std::error_code ec) noexcept {
+        if (!isRecoverable(ec)) {
+            Log::error("{} failed: [{}] {}, stopping engine", Net::Context::toString(kind), ec.category().name(), ec.message());
+            return ErrorAction::Stop;
+        }
+        // For a receive, the context holds the sender's address.
+        if (isNotable(ec))
+            Log::warn("{} peer {}: [{}] {}", Net::Context::toString(kind), ctx.address().toString(), ec.category().name(), ec.message());
+        else if (Log::enabledDebug())
+            Log::debug("{} peer {} dropped: [{}] {}", Net::Context::toString(kind), ctx.address().toString(), ec.category().name(), ec.message());
         return ErrorAction::Continue;
     }
-
-    Engine::ErrorAction Engine::onTunError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
     
-        Log::error("tun {} failed: {}", Net::Context::toString(kind), ec.message());
+    Engine::ErrorAction Engine::onTunError(const Net::Context&, Net::Context::Kind kind, std::error_code ec) noexcept {
+        if (!isRecoverable(ec)) {
+            Log::error("{} failed: [{}] {}, stopping engine", Net::Context::toString(kind), ec.category().name(), ec.message());
+            return ErrorAction::Stop;
+        }
+        Log::debug("{} dropped: [{}] {}", Net::Context::toString(kind), ec.category().name(), ec.message());
         return ErrorAction::Continue;
     }
 

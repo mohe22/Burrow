@@ -42,12 +42,11 @@ namespace Burrow::Session {
     enum class Verdict : std::uint8_t {
         Accept,
         Expired, // peer's expireAt has passed
-        Cooldown, // too soon after the last accepted handshake
+    Cooldown, // too soon after the last accepted handshake 
         Skew, // timestamp too far from our clock
         Replay,    // timestamp not newer than the last accepted one
         BadEphemeralKey  // all-zero ephemeral public key
     };
-
     [[nodiscard]] constexpr std::string_view toString(Verdict v) noexcept {
         switch (v) {
             case Verdict::Accept:          return "accepted";
@@ -58,6 +57,17 @@ namespace Burrow::Session {
             case Verdict::BadEphemeralKey: return "all-zero ephemeral key";
         }
         return "unknown verdict";
+    }
+    [[nodiscard]] constexpr Error toError(Verdict v) noexcept {
+        switch (v) {
+            case Verdict::Accept: return Error::None;
+            case Verdict::Expired: return Error::Expired;
+            case Verdict::Skew: return Error::ClockSkew;
+            case Verdict::Replay: return Error::HandshakeReplayed;
+            case Verdict::BadEphemeralKey: return Error::BadEphemeralKey;
+            case Verdict::Cooldown: return Error::RateLimited;
+        }
+        return Error::None;
     }
 
     class BaseSession {
@@ -88,8 +98,6 @@ namespace Burrow::Session {
         [[nodiscard]] std::uint64_t bytesSent() const noexcept { return bytesSent_; }
         [[nodiscard]] std::uint64_t bytesReceived() const noexcept { return bytesReceived_; }
         
-        [[nodiscard]] const Crypto::AnySessionKeys& keys() const noexcept { return keys_; }
-
         [[nodiscard]] bool isEstablished() const noexcept { return state_ == State::Established || state_ == State::Idle; }
         [[nodiscard]] bool isEnded() const noexcept { return state_ == State::Closed || state_ == State::Error; }
         [[nodiscard]] bool canReceive() const noexcept { return state_ == State::AwaitingData || isEstablished(); }
@@ -111,11 +119,11 @@ namespace Burrow::Session {
         // Data path 
         [[nodiscard]] Result<std::uint64_t> nextCounter() noexcept;
 
-        //TODO: Encrypts buffer[0 .. plaintextLen) in place and appends the tag.
+        // Encrypts buffer[0 .. plaintextLen) in place and appends the tag.
         // Returns the ciphertext length (plaintext + tag).
         [[nodiscard]] Result<std::size_t> sealPacket( std::uint64_t counter,ByteSpan buffer, std::size_t plaintextLen, ConstByteSpan ad) noexcept;
 
-        //TODO: Before decrypt: state, size, and a read-only replay check (window untouched).
+        //Before decrypt: state, size, and a read-only replay check (window untouched).
         // After decrypt:  commits the counter to the replay window, then marks activity.
         // A forged packet can never move the window or keep the session alive.
         // Returns the plaintext length.
@@ -129,6 +137,8 @@ namespace Burrow::Session {
 
         void fail(Error e, MonoTime now) noexcept;
         void close(Error e, MonoTime now) noexcept;
+        
+        
 
     protected:
         void reset(MonoTime now) noexcept;
@@ -157,7 +167,7 @@ namespace Burrow::Session {
         // Handshake history. NOT cleared by reset() replay protection must
         // outlive.
         TimestampMs lastHandshakeTimestamp_{0};
-       
+
 
         Id id_{0};
     };

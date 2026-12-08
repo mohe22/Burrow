@@ -9,25 +9,23 @@ namespace Burrow::Server {
 
 
     enum class Error : int {
-        DoublicatedPublickKey=1,
-        DoublicatedTunnelIp,
-        DoublicatedSessionId,
-        Unknown,
-        SessionLimitReached
+        DuplicatePublicKey=1,
+        DuplicateTunnelIp,
+        SessionLimitReached,
+        OutOfMemory,
     };
 
     constexpr std::string_view toString(Error e) noexcept {
         switch (e) {
-        case Error::DoublicatedPublickKey:
-            return "DoublicatedPublickKey";
-        case Error::DoublicatedTunnelIp:
-            return "DoublicatedTunnelIp";
-        case Error::DoublicatedSessionId:
-            return "DoublicatedSessionId";
-        case Error::Unknown:
-            return "Unknown";
-        case Error::SessionLimitReached:
-            return "SessionLimitReached";
+        case Error::DuplicatePublicKey:  
+            return "two peers use the same public key";
+        case Error::DuplicateTunnelIp:
+            return "two peers use the same tunnel IP address";
+        case Error::OutOfMemory:        
+          return "out of memory while creating a session";
+        case Error::SessionLimitReached: 
+         return "maximum number of sessions reached";
+    
         }
         return "UnknownStatus: unrecognized Server::Error value";
     }

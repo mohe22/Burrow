@@ -61,19 +61,28 @@ public:
     }
 
    
-    // let the tunnel to write after the offset which is used 
-    // to Data::Header size to we are able to have room to write the header
-    // when send to the server
+
+    // Reads a packet from the TUN interface into the buffer starting at `offset`.
+    // Reserving space at the beginning allows the protocol header to be prepended
+    // later without allocating another buffer or moving the packet.
     [[nodiscard]] ByteSpan makeTunRead(size_t offset) noexcept {
         kind_ = Kind::Read;
-        size_t off = std::min(offset , buffer_.size());
-        return {buffer_.data() + off, buffer_.size() - off};
-    }
+        packetSize_ = 0;
 
-    // Only the bytes that hold a packet.
-    [[nodiscard]] ConstByteSpan makeTunWrite() noexcept {
+        if (offset > buffer_.size())
+            return {};
+
+        return {buffer_.data() + offset, buffer_.size() - offset};
+    }
+    // Returns the packet data starting at `offset`.
+    // Used when writing a decrypted packet to the TUN interface, skipping
+    // the protocol header that precedes the actual IP packet.
+    [[nodiscard]] ConstByteSpan makeTunWrite(size_t offset) noexcept {
         kind_ = Kind::Write;
-        return payload();
+        if (offset > buffer_.size() || packetSize_ > buffer_.size() - offset)
+            return {};
+
+        return {buffer_.data() + offset, packetSize_};
     }
 
     void makeTimeout() noexcept { kind_ = Kind::Timer; }
@@ -100,6 +109,7 @@ public:
     [[nodiscard]] ByteSpan payload() noexcept { return {buffer_.data(), packetSize_}; }
     [[nodiscard]] ConstByteSpan payload() const noexcept { return {buffer_.data(), packetSize_}; }
 
+    
 private:
     template <std::size_t>
     friend class BasicPoolContext;
