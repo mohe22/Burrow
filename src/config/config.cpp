@@ -129,9 +129,9 @@ namespace Burrow::Config {
 
             auto mtu = readOr<int>(t, "interface.mtu", out.mtu);
             if (!mtu) return fail(mtu.error());
-            // if (*mtu < 576 || *mtu > static_cast<int>(kMaxMtu))
-            //     return bad(Error::OutOfRange, "interface.mtu");
-
+            
+            if (*mtu < static_cast<int>(kMinMtu) || *mtu > static_cast<int>(kMaxMtu))
+                return bad(Error::OutOfRange, "interface.mtu");
             out.name = *name;
             out.mtu = *mtu;
             return {};
@@ -380,7 +380,7 @@ namespace Burrow::Config {
             return std::unexpected(Error::ExpiredPeer);
 
         Peer peer{};
-       std::memcpy(peer.name,  name->get().data(),  name->get().size());
+        std::memcpy(peer.name,  name->get().data(),  name->get().size());
         std::memcpy(peer.publickKey.data(), pk->data(), Crypto::PK_LEN);
         peer.ip = peerIP;
         peer.expiresAt = expiration;

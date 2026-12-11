@@ -9,9 +9,6 @@
 #include <burrow/protocol/data.hpp>
 #include <burrow/net/ipv4.hpp>
 #include <burrow/core/error-policy.hpp> 
-#include <array>
-#include <optional>
-#include <utility>
 
 
 namespace Burrow::Server {
@@ -226,10 +223,9 @@ namespace Burrow::Server {
         
         if (!session->allowHello(now)) 
             return fail(Session::Error::RateLimited);
+
         const ByteSpan sealedBody = packet.subspan(Protocol::HelloBox::HEADER_SIZE);
-
-        const auto opened = Crypto::cryptoBoxOpenEasyInPlace(sealedBody, header->nonce, header->clientPublicKey, config_.keys().privateKey);
-
+        const auto opened = Crypto::cryptoBoxOpenEasyInPlaceAfterPrecomupted(sealedBody, header->nonce, session->boxKey());
         if (!opened) return fail(opened.error());
 
   
@@ -274,12 +270,10 @@ namespace Burrow::Server {
        	if (!written) return fail(written.error());
          if (*written != Protocol::ReplyBox::WIRE_SIZE) return fail(Protocol::Error::BadSize);
 
-        const auto sealed = Crypto::cryptoBoxEasyInPlace(
+        const auto sealed = Crypto::cryptoBoxEasyInPlaceAfterPrecomupted(
             out.subspan(Protocol::ReplyBox::HEADER_SIZE, kReplySealedBody),
-            Protocol::ReplyBox::BODY_SIZE,
-            reply.header.nonce,
-            header->clientPublicKey,
-            config_.keys().privateKey
+            Protocol::ReplyBox::BODY_SIZE,reply.header.nonce,
+            session->boxKey()
         );
         if (!sealed) return fail(sealed.error()); 
         if (*sealed != kReplySealedBody) return fail(Protocol::Error::BadSize);
@@ -326,7 +320,7 @@ namespace Burrow::Server {
         sessions_.forEach([&](ServerSession& s) {
             (void)s.tick(now, wall);
 
-            Log::info("session [{}] | peer {} | state {} | reason: {} | sent {} B | received {} B | chiper {}",
+            Log::trace("session [{}] | peer {} | state {} | reason: {} | sent {} B | received {} B | chiper {}",
                     s.id(),
                     s.peerAddress().toString(),
                     Session::toString(s.state()),
@@ -336,8 +330,9 @@ namespace Burrow::Server {
                     Protocol::toString(s.cipher())
                 );
         });
+        // not sure if should be deleted.
         if (const auto removed = sessions_.removeExpired(wall); removed > 0)
-            Log::info("removed {} expired session(s)", removed);
+            Log::trace("removed {} expired session(s)", removed);
     }
 
 } // namespace Burrow::Server

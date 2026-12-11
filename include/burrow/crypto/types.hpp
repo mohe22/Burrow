@@ -56,8 +56,9 @@ namespace Burrow::Crypto {
     using XChaCha20Key = std::array<Byte, XCHACHA20_KEY_LEN>;
     using ChaCha20Key  = std::array<Byte, CHACHA20_KEY_LEN>;
     using AES256GCMKey  = std::array<Byte, AES256GCM_KEY_LEN>;
-    using AEGIS256Key = std::array<Byte, crypto_aead_aegis256_KEYBYTES>;
-
+    using AEGIS256Key = std::array<Byte, AEGIS256_KEY_LEN>;
+    // Box key is used for encrypt/decrypt the Hellos.
+    using BoxSharedKey = std::array<Byte, crypto_box_BEFORENMBYTES>; 
 
 
     using XChaCha20Nonce = std::array<Byte, XCHACHA20_NONCE_LEN>;
@@ -66,6 +67,7 @@ namespace Burrow::Crypto {
     using AEGIS256Nonce = std::array<Byte, crypto_aead_aegis256_NPUBBYTES>;
 
     using BoxNonce = std::array<Byte, BOX_NONCE_LEN>;
+
 
     // Directional session keys for a selected AEAD algorithm.
     // Client tx == server rx; client rx == server tx.

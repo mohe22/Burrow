@@ -19,8 +19,8 @@ namespace {
 int main(int argc, char** argv) {
     using namespace Burrow;
 
-
     const char* configPath = argc > 1 ? argv[1] : "config/server.config.example.toml";
+    Crypto::init();
 
     // load config
     if (auto loaded = Config::Server::load(configPath); !loaded) {

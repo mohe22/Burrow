@@ -40,10 +40,7 @@ namespace Burrow::Server {
         // Bad or duplicate peers are logged and skipped. Fails only if the file can not be read.
         Result<void> loadPeers(const std::string& path, const Config::ServerInterface& interface) noexcept;
 
-        // Creates a session and registers it in all three indexes or in none.
-        // Errors: SessionLimitReached, DuplicatePublicKey, DuplicateTunnelIp, Unknown.
-        [[nodiscard]] Result<ServerSession*> createSession(const Crypto::PK& publicKey,std::uint32_t tunnelIp,WallTime expiresAt) noexcept;
-
+      
         // Removes a session from all indexes. returns false if the ID is unknown.
         bool remove(SessionId id) noexcept;
 
@@ -72,6 +69,10 @@ namespace Burrow::Server {
         void forEach(Fn&& fn);
 
     private:
+        // Creates a session and registers it in all three indexes or in none.
+        // Errors: SessionLimitReached, DuplicatePublicKey, DuplicateTunnelIp, Unknown.
+        [[nodiscard]] Result<ServerSession*> createSession(const Crypto::PK& publicKey,const Crypto::BoxSharedKey& box,std::uint32_t tunnelIp,WallTime expiresAt) noexcept;
+
         // ServerSession knows its own tunnel IP and expiry, but not its public key,
         // so the key is kept here to remove it from publicKeys_ later.
         struct Entry {

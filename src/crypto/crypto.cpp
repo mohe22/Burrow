@@ -112,6 +112,38 @@ namespace Burrow::Crypto {
         return ciphertextLen - BOX_MAC_LEN;
     }
 
+    Result<BoxSharedKey> boxPrecompute(const PK& pk, const SK& sk) noexcept {
+        BoxSharedKey key{};
+        if (crypto_box_beforenm(key.data(), pk.data(), sk.data()) != 0) {
+            clearBuffer(key.data(), key.size());
+            return fail(Error::KeyDerivationFailed);
+        }
+        return key;
+    }
+  
+
+    Result<std::size_t> cryptoBoxEasyInPlaceAfterPrecomupted(ByteSpan buffer, std::size_t plaintextLen, const BoxNonce& nonce, const BoxSharedKey& key) noexcept {
+        if (plaintextLen > buffer.size() || buffer.size() - plaintextLen < BOX_MAC_LEN)
+            return fail(Error::InvalidCiphertextLength);
+
+        if (crypto_box_easy_afternm(buffer.data(), buffer.data(), plaintextLen,nonce.data(), key.data()) != 0) {
+            clearBuffer(buffer.data(), buffer.size());
+            return fail(Error::BoxEncryptFailed);
+        }
+        return plaintextLen + BOX_MAC_LEN;
+    }
+
+    Result<std::size_t> cryptoBoxOpenEasyInPlaceAfterPrecomupted(ByteSpan buffer, const BoxNonce& nonce, const BoxSharedKey& key) noexcept {
+        if (buffer.size() < BOX_MAC_LEN)
+            return fail(Error::InvalidCiphertextLength);
+
+        const std::size_t ciphertextLen = buffer.size();
+        if (crypto_box_open_easy_afternm(buffer.data(), buffer.data(), ciphertextLen,nonce.data(), key.data()) != 0) {
+            clearBuffer(buffer.data(), buffer.size());
+            return fail(Error::DecryptionFailed);
+        }
+        return ciphertextLen - BOX_MAC_LEN;
+    }
 
 
     Result<std::size_t> encryptXChaCha20(const XChaCha20Key& txKey,ByteSpan buffer,std::size_t plaintextLen,ConstByteSpan ad,const XChaCha20Nonce& nonce) noexcept {

@@ -2,6 +2,7 @@
 #include <burrow/server/error.hpp>
 #include <burrow/config/error.hpp>
 #include <burrow/core/log.hpp>
+#include <burrow/core/defer.hpp>
 
 namespace Burrow::Server {
 
@@ -27,6 +28,7 @@ namespace Burrow::Server {
         const std::uint32_t broadcast = network | ~mask;
 
         std::size_t loaded{};
+        const auto& sk = Config::Server::instance().keys().privateKey;
 
         for (const auto& entry : *peers) {
             auto peer = Config::loadPeer(entry, serverIp, mask, network, broadcast);
@@ -34,8 +36,15 @@ namespace Burrow::Server {
                 Log::error("failed to load peer: {}", peer.error().message());
                 continue;
             }
+            auto box = Crypto::boxPrecompute(peer->publickKey, sk);
+            if (!box) {
+                Log::error("failed to load peer '{}': {}", peer->name, box.error().message());
+                continue;
+            }
 
-            auto session = createSession(peer->publickKey, peer->ip, peer->expiresAt);
+            const Defer wipeBox{[&]() noexcept { Crypto::clearBuffer(box->data(), box->size()); }};
+            
+            auto session = createSession(peer->publickKey,*box, peer->ip, peer->expiresAt);
             if (!session) {
                 Log::error("failed to load peer '{}': {}", peer->name, session.error().message());
                 continue;
@@ -44,13 +53,12 @@ namespace Burrow::Server {
             ++loaded;
             Log::info("peer loaded: {}", peer->name);
         }
-
         Log::info("{} of {} peers loaded", loaded, peers->size());
         return {};
     }
 
     Result<ServerSession*>
-    SessionManager::createSession(const Crypto::PK& publicKey,std::uint32_t tunnelIp,WallTime expiresAt) noexcept {
+    SessionManager::createSession(const Crypto::PK& publicKey,const Crypto::BoxSharedKey& box,std::uint32_t tunnelIp,WallTime expiresAt) noexcept {
         if (full())
             return fail(Error::SessionLimitReached);
         if (publicKeys_.contains(publicKey))
@@ -62,7 +70,7 @@ namespace Burrow::Server {
         uint8_t step{};
 
         try {
-            auto owned = std::make_unique<ServerSession>(monoNow(), tunnelIp, expiresAt, id);
+            auto owned = std::make_unique<ServerSession>(monoNow(), tunnelIp, expiresAt, id,box);
             ServerSession* session = owned.get();
             sessions_.emplace(id, Entry{std::move(owned), publicKey});
             

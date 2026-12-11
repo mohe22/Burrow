@@ -3,10 +3,11 @@
 
 namespace Burrow::Server {
 
-    ServerSession::ServerSession(MonoTime now, std::uint32_t tunnelIp, WallTime expireAt, Session::Id id) noexcept
-        : BaseSession(now, tunnelIp, id), expireAt_{expireAt} {}
+    ServerSession::ServerSession(MonoTime now, std::uint32_t tunnelIp, WallTime expireAt,Session::Id id, const Crypto::BoxSharedKey& boxKey) noexcept
+        : BaseSession(now, tunnelIp, id), expireAt_{expireAt}, boxKey_{boxKey} {}
 
     ServerSession::~ServerSession() noexcept {
+        Crypto::clearBuffer(boxKey_.data(), boxKey_.size());
         close(Session::Error::None, monoNow());
     }
 

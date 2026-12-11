@@ -351,10 +351,13 @@ namespace Burrow::Client {
             return fail(timestamp.error());
         }
 
-        // The context is consumed by sendUdp, even on failure.
-        if (const auto ec = sendUdp(*ctx))
+        // if Send UDP success then the EventLoop will realse
+        // if faild we should relase it.
+        if (const auto ec = sendUdp(*ctx)){
+            release(*ctx);
             return fail(ec);
-        // 
+        }
+    
         session_.noteHelloSent(monoNow(), *timestamp);
         Log::info("Hello sent ({} bytes)", kHelloPacketSize);
         return {};

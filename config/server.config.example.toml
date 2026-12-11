@@ -6,7 +6,7 @@ address = "0.0.0.0:9999"
 [interface]
 name = "tun-server"
 address = "10.0.0.1/24"
-mtu = 1500
+mtu = 1455
 
 # Keys (generate your own, never reuse a key that was shared)
 [keys]

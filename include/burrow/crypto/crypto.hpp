@@ -53,6 +53,21 @@ namespace Burrow::Crypto {
     // On authentication failure, wipes the buffer.
     [[nodiscard]] Result<std::size_t> cryptoBoxOpenEasyInPlace(ByteSpan buffer,const BoxNonce& nonce,const PK& pk,const SK& sk) noexcept;
 
+    // same layout and rules as cryptoBoxEasyInPlace, but with the precomputed key.
+    // buffer.size() >= plaintextLen + BOX_MAC_LEN. Returns plaintextLen + BOX_MAC_LEN.
+    // on authentication failure the buffer is wiped.
+    [[nodiscard]] Result<std::size_t> cryptoBoxEasyInPlaceAfterPrecomupted(ByteSpan buffer, std::size_t plaintextLen, const BoxNonce& nonce, const BoxSharedKey& key) noexcept;
+
+    // verifies and decrypts in place. Returns the plaintext length.
+    // on authentication failure the buffer is wiped.
+    [[nodiscard]] Result<std::size_t> cryptoBoxOpenEasyInPlaceAfterPrecomupted(ByteSpan buffer, const BoxNonce& nonce, const BoxSharedKey& key) noexcept;
+
+    // Expensive (one X25519). Call once per peer at startup.
+    // pk = peer's public key, sk = your own secret key.
+    // Errors: KeyDerivationFailed (low-order / invalid public key).
+    [[nodiscard]] Result<BoxSharedKey> boxPrecompute(const PK& pk, const SK& sk) noexcept;
+
+
 
     // crypto_kx (ephemeral key exchange).
     // Argument order: own ephemeral key pair, then the peer's ephemeral public key.
