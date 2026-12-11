@@ -10,7 +10,12 @@ namespace Burrow::Server {
         Crypto::clearBuffer(boxKey_.data(), boxKey_.size());
         close(Session::Error::None, monoNow());
     }
-
+    bool ServerSession::allowHello(MonoTime now) noexcept {
+        if (now - lastHelloAt_ < Config::Server::instance().timers().helloCooldown)
+            return false;
+        lastHelloAt_ = now;
+            return true;
+    }
     ServerSession::Action ServerSession::tick(MonoTime now, WallTime wall) noexcept {
         if (isEnded())
             return Action::None;

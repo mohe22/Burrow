@@ -218,17 +218,17 @@ namespace Burrow::Server {
         ServerSession* session = sessions_.findByPublicKey(header->clientPublicKey);
         if (!session) 
             return fail(Session::Error::UnknownPeer);
+        
+  
         if (const auto verdict = session->checkBeforeDecrypt(wall); verdict != Session::Verdict::Accept) 
             return fail(Session::toError(verdict));
-        
-        if (!session->allowHello(now)) 
-            return fail(Session::Error::RateLimited);
+      
 
         const ByteSpan sealedBody = packet.subspan(Protocol::HelloBox::HEADER_SIZE);
         const auto opened = Crypto::cryptoBoxOpenEasyInPlaceAfterPrecomupted(sealedBody, header->nonce, session->boxKey());
         if (!opened) return fail(opened.error());
 
-  
+        
 
         if (*opened != Protocol::HelloBox::BODY_SIZE) return fail(Protocol::Error::BadSize);
 
@@ -238,6 +238,11 @@ namespace Burrow::Server {
         if (const auto verdict = session->checkAfterDecrypt(hello->timestamp, timers.maxSkew, hello->ephemeralPublicKey);
             verdict != Session::Verdict::Accept) return fail(Session::toError(verdict));
 
+        // Now the rate-limit moved here, so that replats and forgers can not drain the client budget.
+        // later replace it with timer like now - LastHello >= cooldowntimer then rate limit.
+        if (!session->allowHello(now)) 
+            return fail(Session::Error::RateLimited);
+            
         const auto cipher = pickCipher(hello->supportedCiphers);
         if (!cipher) return fail(Session::Error::UnsupportedCipher);
 
@@ -279,8 +284,8 @@ namespace Burrow::Server {
         if (*sealed != kReplySealedBody) return fail(Protocol::Error::BadSize);
 
 
-        session->acceptHandshake(from, hello->timestamp, now);
-        session->markAwaitingData(std::move(*keys), *cipher);
+        session->beginSession(from, hello->timestamp, std::move(*keys), *cipher, now);
+
 
         ctx->setPacketSize(kReplySealedSize);
 

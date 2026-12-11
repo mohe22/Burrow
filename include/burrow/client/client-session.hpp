@@ -40,7 +40,7 @@ namespace Burrow::Client {
         MonoTime helloSentAt_{};
         MonoTime lastKeepAliveAt_{};
         std::uint8_t prefix_{0};
-        TimestampMs helloTimesampt{0};
+        TimestampMs helloTimesampt{0}; 
     };
 
 } // namespace Burrow::Client

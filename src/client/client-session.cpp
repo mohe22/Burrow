@@ -21,13 +21,14 @@ namespace Burrow::Client {
     }
 
     void ClientSession::completeHandshake(const Net::Address& from, TimestampMs serverTimestamp, const Assignment& assigned,Crypto::AnySessionKeys&& keys, Protocol::CipherSuite cipher, MonoTime now) noexcept {
-        acceptHandshake(from, serverTimestamp, now);   
+        beginSession(from, serverTimestamp, std::move(keys), cipher, now);
+
         setId(assigned.sessionId);
         tunnelIp_ = assigned.ip;
         prefix_ = assigned.prefix;
 
-        markAwaitingData(std::move(keys), cipher);
-        markEstablished(now);                  
+        // The client has already received the Reply, so it is established immediately.
+        markEstablished(now);
 
         wipePending();
         inFlight_ = false;

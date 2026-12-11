@@ -110,10 +110,14 @@ namespace Burrow::Session {
 
         [[nodiscard]] Verdict checkAfterDecrypt(TimestampMs timestamp, std::chrono::milliseconds maxSkew,const Crypto::EPK& peerEphemeralKey) const noexcept;
 
-     
-        void acceptHandshake(const Net::Address& from, TimestampMs timestamp, MonoTime now) noexcept;
-
-        void markAwaitingData(Crypto::AnySessionKeys&& keys, Protocol::CipherSuite cipher) noexcept;
+            
+        // called once per accepted handshake after all checks passed (nothing after it can fail):
+        // server in handleHello, client in completeHandshake.
+        // Resets the old state (keeps the last handshake timestamp for replay protection),
+        // records the peer address and timestamp, installs the keys and cipher,
+        // state = AwaitingData. `keys` is wiped before returning.
+        void beginSession(const Net::Address& from, TimestampMs timestamp,Crypto::AnySessionKeys&& keys, Protocol::CipherSuite cipher,MonoTime now) noexcept;
+       
         void markEstablished(MonoTime now) noexcept;
 
         // Data path 

@@ -88,20 +88,13 @@ namespace Burrow::Session {
 
         return Verdict::Accept;
     }
-
-    void BaseSession::acceptHandshake(const Net::Address& from, TimestampMs timestamp, MonoTime now) noexcept {
-        reset(now);
+    void BaseSession::beginSession(const Net::Address& from, TimestampMs timestamp,Crypto::AnySessionKeys&& keys, Protocol::CipherSuite cipher, MonoTime now) noexcept {
+        reset(now);                       
         peerAddress_ = from;
-        lastHandshakeTimestamp_ = timestamp;
-    }
+        lastHandshakeTimestamp_ = timestamp; // not cleared by reset() replay protection.
 
-    void BaseSession::markAwaitingData(Crypto::AnySessionKeys&& keys, Protocol::CipherSuite cipher) noexcept {
-        wipeKeys(); // erase the old session's keys first
-        keys_ = std::move(keys);
-
-        // wipe the caller copy so no key bytes are left behind
+        keys_ = keys;            
         Crypto::clearKeys(keys);
-
         chiperType_ = cipher;
         state_ = State::AwaitingData;
     }
