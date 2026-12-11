@@ -27,7 +27,9 @@ int main(int argc, char** argv) {
         Log::error("failed to load {}: {} ({})", configPath, loaded.error().message(), Config::lastErrorDetail());
         return EXIT_FAILURE;
     }
-
+    const auto& lg = Config::Server::instance().logs();
+    if (auto ec = Log::init({lg.path, lg.console, lg.level}))
+        Log::warn("log init failed: {}", ec.message());
     // create engin
     auto engine = Server::Engine::create(Config::Server::instance());
     if (!engine) {

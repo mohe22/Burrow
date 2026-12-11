@@ -6,7 +6,7 @@ address = "0.0.0.0:9999"
 [interface]
 name = "tun-server"
 address = "10.0.0.1/24"
-mtu = 1455
+mtu = 1400
 
 # Keys (generate your own, never reuse a key that was shared)
 [keys]
@@ -21,7 +21,7 @@ file = "/home/mohe/Documents/c++/vpn/config/server/peers.toml"
 [log]
 file = "vpn-server.log"
 console = true
-level = 0
+level = 4
 
 [timing]
 # Allowed clock difference in a HELLO.

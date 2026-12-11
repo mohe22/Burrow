@@ -54,20 +54,18 @@ namespace Burrow::Net {
         Result<Context*> acquire() noexcept;
         std::error_code release(Context*) noexcept;
         
-        // Sends ctx over UDP. ctx must come from acquire(), with the packet written
+        // Sends ctx over UDP. ctx must come from acquir1e(), with the packet written
         // into ctx->buffer(), setPacketSize() and setAddress() called.
         // ctx is always consumed: the loop releases it after the send, or right away on error.
         std::error_code sendUdp(Context* ctx) noexcept;
 
-        // Writes ctx to the TUN device. Same rules as sendUdp, without setAddress().
-        std::error_code writeTun(Context* ctx) noexcept;
     private:
         PoolContext pool_;
         IoUring ring_;
         std::atomic_bool stopped_{false};
         __kernel_timespec tick_{.tv_sec = 1, .tv_nsec = 0};
-        static constexpr unsigned kRecvDepth = 8;    // UDP receives that are always armed
-        static constexpr unsigned kTunReadDepth = 8;    // TUN reads that are always armed
+        static constexpr unsigned kRecvDepth = 32;    // UDP receives that are always armed
+        static constexpr unsigned kTunReadDepth = 32    ;    // TUN reads that are always armed
         static_assert(kRecvDepth + kTunReadDepth + 1 < kRingEntries);
 
         std::error_code armInitial() noexcept;

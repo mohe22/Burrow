@@ -228,8 +228,6 @@ namespace Burrow::Server {
         const auto opened = Crypto::cryptoBoxOpenEasyInPlaceAfterPrecomupted(sealedBody, header->nonce, session->boxKey());
         if (!opened) return fail(opened.error());
 
-        
-
         if (*opened != Protocol::HelloBox::BODY_SIZE) return fail(Protocol::Error::BadSize);
 
         const auto hello = Protocol::HelloBox::deserialize(sealedBody.first(*opened));
@@ -238,8 +236,6 @@ namespace Burrow::Server {
         if (const auto verdict = session->checkAfterDecrypt(hello->timestamp, timers.maxSkew, hello->ephemeralPublicKey);
             verdict != Session::Verdict::Accept) return fail(Session::toError(verdict));
 
-        // Now the rate-limit moved here, so that replats and forgers can not drain the client budget.
-        // later replace it with timer like now - LastHello >= cooldowntimer then rate limit.
         if (!session->allowHello(now)) 
             return fail(Session::Error::RateLimited);
             

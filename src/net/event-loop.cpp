@@ -119,15 +119,10 @@ namespace Burrow::Net {
     }
 
     std::error_code EventLoop::sendUdp(Context* ctx) noexcept {
-        return ring_.queueSendMsg(udpFd(), ctx->makeSendMsg(), ctx);
-    }
-
-    // The decrypted IP packet sits after the protocol header skip it.
-    std::error_code EventLoop::writeTun(Context* ctx) noexcept {
-        const auto packet = ctx->makeTunWrite(kDataHeaderSize);
-        if (packet.empty())
-            return std::make_error_code(std::errc::invalid_argument);
-        return ring_.queueWrite(tunFd(), packet.data(), packet.size(), ctx);
+        if (const auto ec = ring_.queueSendMsg(udpFd(), ctx->makeSendMsg(), ctx)) {
+            release(ctx);      
+            return ec;
+        }
     }
 
     EventLoop::ErrorAction EventLoop::onUdpError(const Context&, Context::Kind kind, std::error_code ec) noexcept {

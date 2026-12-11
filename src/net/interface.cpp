@@ -40,7 +40,7 @@ namespace Burrow::Net {
                 return UINT32_MAX;
             return UINT32_MAX << (32U - prefix);
         }
-            std::error_code changeRoute(unsigned long request, const std::string& name, const Interface::RouteConfig& config) noexcept {
+        std::error_code changeRoute(unsigned long request, const std::string& name, const Interface::RouteConfig& config) noexcept {
             if (config.prefix > 32)
                 return Error::InvalidPrefix;
 
@@ -111,8 +111,7 @@ namespace Burrow::Net {
             return fail(Error::InvalidInterfaceName);
         }
 
-        int fd = open("/dev/net/tun",O_RDWR | O_CLOEXEC);
-
+        int fd = open("/dev/net/tun", O_RDWR | O_CLOEXEC | O_NONBLOCK);
         if (fd < 0)
             return fail(fromErrno()); 
 
