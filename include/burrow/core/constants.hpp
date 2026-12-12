@@ -11,7 +11,7 @@ namespace Burrow {
     // Buffers
 
     // Size of every I/O buffer (one Context). One packet = one buffer.
-    inline constexpr std::size_t kBufferSize  = 1500;
+    inline constexpr std::size_t kBufferSize  = 9216;
 
     // Number of Contexts in the pool, and io_uring queue depth.
     inline constexpr std::size_t kRingEntries = 256;

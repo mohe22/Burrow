@@ -1,7 +1,7 @@
 #include <burrow/client/engine.hpp>
 #include <burrow/core/constants.hpp>
 #include <burrow/core/defer.hpp>
-#include <burrow/core/error-policy.hpp>     // new: isRecoverable, isNotable
+#include <burrow/core/error-policy.hpp>   
 #include <burrow/core/log.hpp>
 #include <burrow/crypto/crypto.hpp>
 #include <burrow/net/ipv4.hpp>

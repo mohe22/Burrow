@@ -6,7 +6,12 @@ address = "0.0.0.0:9999"
 [interface]
 name = "tun-server"
 address = "10.0.0.1/24"
-mtu = 1400
+# Inner MTU = largest IP packet inside the tunnel.
+# Each packet gains 13 (header) + 32 (largest tag) + 28 (IPv4+UDP) = 73 bytes,
+# so: mtu <= underlay MTU - 73.
+#   underlay 1500 -> mtu = 1400
+#   underlay 9000 -> mtu = 8900 (lab only, every hop must be 9000)
+mtu = 8900
 
 # Keys (generate your own, never reuse a key that was shared)
 [keys]
@@ -21,7 +26,7 @@ file = "/home/mohe/Documents/c++/vpn/config/server/peers.toml"
 [log]
 file = "vpn-server.log"
 console = true
-level = 4
+level = 2
 
 [timing]
 # Allowed clock difference in a HELLO.

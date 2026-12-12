@@ -123,6 +123,7 @@ namespace Burrow::Net {
             release(ctx);      
             return ec;
         }
+        return {};
     }
 
     EventLoop::ErrorAction EventLoop::onUdpError(const Context&, Context::Kind kind, std::error_code ec) noexcept {

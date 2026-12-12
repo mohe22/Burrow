@@ -10,7 +10,8 @@ namespace Burrow::Net {
         if (fd < 0) {
             return fail(Error::UdpSocketFailed);
         }
-        int sz = 4 * 1024 * 1024;
+        int sz = 16 * 1024 * 1024;
+
         setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &sz, sizeof(sz));
         setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sz, sizeof(sz));
         return UdpSocket{fd};
